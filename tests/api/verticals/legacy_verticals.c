@@ -7,15 +7,15 @@
  *
  * Gets across the verticals, UUID table checks, and lock miss counting.
  */
+#include "api/vi/class/contract.h"
+#include "api/vi/class/identity.h"
+#include "api/vi/class/plugin.h"
+#include "api/vi/class/security.h"
+#include "api/vi/class/storage.h"
+#include "api/vi/class/system.h"
+#include "api/vi/vedam.h"
 #include "core/node.h"
 #include "lock/store.h"
-#include "vi/class/contract.h"
-#include "vi/class/identity.h"
-#include "vi/class/plugin.h"
-#include "vi/class/security.h"
-#include "vi/class/storage.h"
-#include "vi/class/system.h"
-#include "vi/vedam.h"
 #include "vti/class_uuid.h"
 
 #include <stdio.h>
@@ -143,7 +143,7 @@ static int test_gets(void)
         return g_fails;
     }
 
-    rc = get_one(vi_system_get, VI_SYSTEM_ATTR_NODE_CLASS, NULL, 0, &st);
+    rc = get_one(vi_system_get, VI_SYSTEM_ATTR_NODE_PROFILE, NULL, 0, &st);
     CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
 
     rc = get_one(vi_identity_get, VI_IDENTITY_ATTR_KIND, k1, (vuint32_t)strlen(k1), &st);
@@ -191,11 +191,11 @@ static int test_miss_hits(void)
         return g_fails;
     }
 
-    rc = get_one(vi_system_get, VI_SYSTEM_ATTR_NODE_CLASS, NULL, 0, &st);
+    rc = get_one(vi_system_get, VI_SYSTEM_ATTR_NODE_PROFILE, NULL, 0, &st);
     CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
 
     before = vedam_lock_object_misses();
-    rc = get_one(vi_system_get, VI_SYSTEM_ATTR_NODE_CLASS, NULL, 0, &st);
+    rc = get_one(vi_system_get, VI_SYSTEM_ATTR_NODE_PROFILE, NULL, 0, &st);
     CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
     after = vedam_lock_object_misses();
     CHECK(after == before);

@@ -23,6 +23,8 @@ include(cmake/VedamModule.cmake)
 
 add_subdirectory(src/platform)
 add_subdirectory(src/ds)
+add_subdirectory(src/events)
+add_subdirectory(src/bus)
 add_subdirectory(src/util)
 add_subdirectory(src/lock)
 add_subdirectory(src/lib)
@@ -34,6 +36,8 @@ add_subdirectory(src/core)
 set(vedam_modules
     vedam_platform
     vedam_ds
+    vedam_events
+    vedam_bus
     vedam_util
     vedam_lock
     vedam_lib
@@ -43,15 +47,14 @@ set(vedam_modules
     vedam_core
 )
 
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/vi DESTINATION include)
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/vti/vedam DESTINATION include/vti
-    FILES_MATCHING PATTERN "*.h")
+include(cmake/VedamInstall.cmake)
+vedam_install_api()
 
 # libvedam.so holds the wwlock symbols when that path is on. libvedam.a does
 # not. A static app links libvedam.a and libwwlock.a, plus libpthread, librt,
 # and libprotobuf. libprotobuf stays shared, so ldd on libvedam.so lists it.
 # ldd does not list wwlock.
-if(VEDAM_NODE_CLASS STREQUAL "E")
+if(VEDAM_NODE_PROFILE STREQUAL "E")
     include(cmake/VedamWasm.cmake)
 else()
     add_library(vedam STATIC)

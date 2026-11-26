@@ -8,12 +8,12 @@
  * Two classes lock through the local transport in opposite order, and two
  * system attributes are read together.
  */
+#include "api/vi/class/identity.h"
+#include "api/vi/class/storage.h"
+#include "api/vi/class/system.h"
+#include "api/vi/vedam.h"
 #include "core/node.h"
 #include "lock/store.h"
-#include "vi/class/identity.h"
-#include "vi/class/storage.h"
-#include "vi/class/system.h"
-#include "vi/vedam.h"
 #include "vii/class/identity.h"
 #include "vii/class/storage.h"
 #include "vii/dispatch.h"
@@ -197,7 +197,7 @@ static int test_two_attrs(void)
         fprintf(stderr, "init %d\n", (int)rc);
         return 1;
     }
-    a.id = VI_SYSTEM_ATTR_NODE_CLASS;
+    a.id = VI_SYSTEM_ATTR_NODE_PROFILE;
     b.id = VI_SYSTEM_ATTR_PROTOCOL_VERSION;
     a.loops = b.loops = 40;
     a.status = b.status = V_STATUS_FAILURE;

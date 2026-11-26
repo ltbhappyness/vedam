@@ -7,12 +7,12 @@
  *
  * System class: init lifecycle, public get/subscribe, VIA rejects, origin gates.
  */
+#include "api/vi/class/system.h"
+#include "api/vi/vedam.h"
 #include "core/node.h"
-#include "vi/class/system.h"
-#include "vi/vedam.h"
 #include "vii/class/system.h"
 #include "vii/meta.h"
-#include "vti/mq.h"
+#include "vti/uds.h"
 #include "vti/vti.h"
 
 #include <stdio.h>
@@ -90,44 +90,45 @@ static int check_statuses(const v_status_t *statuses, vuint32_t n, v_status_t ex
     return 1;
 }
 
-#if VEDAM_ENABLE_MQ
 /**
- * @brief Get System over the message queue, and refuse an internal origin word.
+ * @brief Get System over the unix socket.
+ *
+ * Every request on this socket is an external system get. The caller's verb
+ * is not on the frame, so a delete label is still served as that get.
  *
  * @return 0 on success, 1 on failure.
  */
-static int test_mq_get(void)
+static int test_uds_get(void)
 {
     vti_desc_t *tx;
     vii_msg_t msg;
     vi_msg_t one_vim;
     v_attr_t one;
     v_status_t one_st;
-    const char *qname;
+    char path[108];
     v_status_t rc;
 
-    tx = vti_open(VTI_LINK_IPC);
+    tx = vti_open(VTI_LINK_IPC, VTI_CARRIER_KIND_UDS);
     if (tx == NULL) {
         vedam_deinit();
-        return fail("mq open", V_STATUS_NO_MEMORY);
+        return fail("uds open", V_STATUS_NO_MEMORY);
     }
-    qname = vti_mq_bound(vedam_node()->rx[VTI_LINK_IPC]);
-    if (qname == NULL) {
+    if (vti_uds_path(path, sizeof(path)) != 0) {
         vti_close(tx);
         vedam_deinit();
-        return fail("mq bound", V_STATUS_FAILURE);
+        return fail("uds path", V_STATUS_FAILURE);
     }
-    rc = vti_connect(tx, qname);
+    rc = vti_connect(tx, path);
     if (rc != V_STATUS_SUCCESS) {
         vti_close(tx);
         vedam_deinit();
-        return fail("mq connect", rc);
+        return fail("uds connect", rc);
     }
     memset(&one, 0, sizeof(one));
     memset(&one_st, 0, sizeof(one_st));
     memset(&one_vim, 0, sizeof(one_vim));
     memset(&msg, 0, sizeof(msg));
-    one.id = VI_SYSTEM_ATTR_NODE_CLASS;
+    one.id = VI_SYSTEM_ATTR_NODE_PROFILE;
     one_vim.attr_count = 1;
     one_vim.attr_list = &one;
     one_vim.status_list = &one_st;
@@ -141,14 +142,13 @@ static int test_mq_get(void)
     if (rc != V_STATUS_SUCCESS) {
         vti_close(tx);
         vedam_deinit();
-        return fail("mq get", rc);
+        return fail("uds get", rc);
     }
     if (one_st != V_STATUS_SUCCESS) {
         vti_close(tx);
         vedam_deinit();
-        return fail("mq get status_list", one_st);
+        return fail("uds get status_list", one_st);
     }
-    /* The frame carries an internal origin word. The worker still checks it as external. */
     memset(&one_vim, 0, sizeof(one_vim));
     memset(&msg, 0, sizeof(msg));
     msg.class_id = V_CLASS_SYSTEM;
@@ -161,12 +161,11 @@ static int test_mq_get(void)
     if (rc != V_STATUS_NOT_IMPLEMENTED) {
         vti_close(tx);
         vedam_deinit();
-        return fail("mq internal origin", rc);
+        return fail("uds delete not public", rc);
     }
     vti_close(tx);
     return 0;
 }
-#endif
 
 static int test_public_get(void)
 {
@@ -179,7 +178,7 @@ static int test_public_get(void)
     memset(attrs, 0, sizeof(attrs));
     memset(statuses, 0, sizeof(statuses));
     memset(&vim, 0, sizeof(vim));
-    attrs[0].id = VI_SYSTEM_ATTR_NODE_CLASS;
+    attrs[0].id = VI_SYSTEM_ATTR_NODE_PROFILE;
     vim.attr_count = 1;
     vim.attr_list = attrs;
     vim.status_list = statuses;
@@ -203,7 +202,7 @@ static int test_public_get(void)
     memset(statuses, 0, sizeof(statuses));
     memset(&state, 0, sizeof(state));
     memset(&vim, 0, sizeof(vim));
-    attrs[0].id = VI_SYSTEM_ATTR_NODE_CLASS;
+    attrs[0].id = VI_SYSTEM_ATTR_NODE_PROFILE;
     attrs[1].id = VI_SYSTEM_ATTR_PROTOCOL_VERSION;
     attrs[2].id = VI_SYSTEM_ATTR_SYSTEM_STATE;
     attrs[2].value.ptr = &state;
@@ -221,11 +220,9 @@ static int test_public_get(void)
         return fail("get status_list", rc);
     }
 
-#if VEDAM_ENABLE_MQ
-    if (test_mq_get() != 0) {
+    if (test_uds_get() != 0) {
         return 1;
     }
-#endif
 
     memset(attrs, 0, sizeof(attrs[0]));
     memset(statuses, 0, sizeof(statuses[0]));
@@ -244,16 +241,16 @@ static int test_public_get(void)
         return fail("subscribe version status", statuses[0]);
     }
 
-    attrs[0].id = VI_SYSTEM_ATTR_NODE_CLASS;
+    attrs[0].id = VI_SYSTEM_ATTR_NODE_PROFILE;
     statuses[0] = V_STATUS_SUCCESS;
     rc = vi_system_subscribe(&vim);
     if (rc >= 0) {
         vedam_deinit();
-        return fail("subscribe node class", rc);
+        return fail("subscribe node profile", rc);
     }
     if (statuses[0] == V_STATUS_SUCCESS) {
         vedam_deinit();
-        return fail("subscribe node class status", statuses[0]);
+        return fail("subscribe node profile status", statuses[0]);
     }
 
     rc = vedam_deinit();
@@ -306,7 +303,7 @@ static int test_via_rejects(void)
 
     memset(&attr, 0, sizeof(attr));
     memset(&status, 0, sizeof(status));
-    attr.id = VI_SYSTEM_ATTR_NODE_CLASS;
+    attr.id = VI_SYSTEM_ATTR_NODE_PROFILE;
     vim.attr_count = 1;
     vim.attr_list = &attr;
     vim.status_list = &status;

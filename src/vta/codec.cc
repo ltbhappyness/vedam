@@ -15,10 +15,10 @@
 
 #include <google/protobuf/arena.h>
 
+#include "api/vti/vedam/v1/types.pb.h"
 #include "core/node.h"
 #include "platform/memory.h"
 #include "util/attr.h"
-#include "vedam/v1/types.pb.h"
 #include "vii/dispatch.h"
 #include "vii/meta.h"
 #include "vti/class_uuid.h"
@@ -104,6 +104,12 @@ static vedam::v1::StatusCode to_proto_code(v_status_t st)
     if (st == V_STATUS_OBJECT_IN_USE) {
         return vedam::v1::STATUS_OBJECT_IN_USE;
     }
+    if (st == V_STATUS_TRY_AGAIN) {
+        return vedam::v1::STATUS_TRY_AGAIN;
+    }
+    if (st == V_STATUS_BUFFER_FULL) {
+        return vedam::v1::STATUS_BUFFER_FULL;
+    }
     if (st <= V_STATUS_INVALID_ATTR_VALUE_0 && st > V_STATUS_INVALID_ATTR_VALUE_0 - 1000) {
         return vedam::v1::STATUS_INVALID_ATTR_VALUE;
     }
@@ -164,6 +170,10 @@ static v_status_t from_proto_code(vedam::v1::StatusCode code, int attr_index)
         return V_STATUS_THERMAL_SHED;
     case vedam::v1::STATUS_OBJECT_IN_USE:
         return V_STATUS_OBJECT_IN_USE;
+    case vedam::v1::STATUS_TRY_AGAIN:
+        return V_STATUS_TRY_AGAIN;
+    case vedam::v1::STATUS_BUFFER_FULL:
+        return V_STATUS_BUFFER_FULL;
     case vedam::v1::STATUS_INVALID_ATTR_VALUE:
         return (v_status_t)(V_STATUS_INVALID_ATTR_VALUE_0 - attr_index);
     case vedam::v1::STATUS_ATTR_NOT_IMPLEMENTED:
@@ -966,21 +976,81 @@ extern "C" void vti_codec_rx_prepare(struct vti_codec_mem *mem, vi_msg_t *msg)
  * @param[in,out] mem      Connection-owned codec memory
  * @return 0 when a response was produced, -1 when the body cannot be read.
  */
-extern "C" int vti_codec_http(const char *service, const char *method, const uint8_t *body,
-                              size_t body_len, uint8_t *out_buf, size_t out_cap, size_t *out_len,
-                              const char **grpc_status, struct vti_codec_mem *mem)
+extern "C" v_status_t vti_codec_serve(const uint8_t *uuid, v_verb_t verb, const uint8_t *body,
+                                      size_t body_len, uint8_t *out, size_t out_cap,
+                                      size_t *out_len, v_status_t *overall,
+                                      struct vti_codec_mem *mem)
 {
     vi_msg_t vim;
     vii_msg_t call;
     v_class_id_t class_id;
     vuint32_t major;
     vuint32_t minor;
+    v_status_t st;
+    v_status_t result;
+    int watched;
+
+    if (uuid == NULL || out == NULL || out_len == NULL || overall == NULL || mem == NULL ||
+        mem->ws == NULL) {
+        return V_STATUS_INVALID_PARAMETER;
+    }
+    if (body == NULL && body_len != 0) {
+        return V_STATUS_INVALID_PARAMETER;
+    }
+    if ((unsigned)verb >= (unsigned)V_VERB_COUNT) {
+        return V_STATUS_NOT_IMPLEMENTED;
+    }
+
+    st = vti_class_from_uuid(uuid, &class_id, &major, &minor);
+    if (st != V_STATUS_SUCCESS) {
+        return st;
+    }
+
+    vti_codec_rx_prepare(mem, &vim);
+    vplatform_memset(&call, 0, sizeof(call));
+    call.class_id = class_id;
+    call.origin = V_ORIGIN_EXTERNAL;
+    call.verb = verb;
+    call.major = major;
+    call.minor = minor;
+    call.msg = &vim;
+
+    st = vti_codec_decode(body == NULL ? (const uint8_t *)"" : body, body_len, &call, &result,
+                          mem->ws, mem);
+    if (st != V_STATUS_SUCCESS) {
+        return st;
+    }
+    watched = 0;
+    if (result == V_STATUS_SUCCESS) {
+        /* The reply encode reads the marks, so the watch stays up through it. */
+        vattr_write_watch(mem->attrs, VTI_CODEC_MAX_ATTR);
+        watched = 1;
+        result = vii_dispatch(&call);
+    }
+    st = vti_codec_encode(&call, result, 1, out, out_cap, out_len, mem->ws);
+    if (watched) {
+        vattr_write_unwatch();
+    }
+    if (st != V_STATUS_SUCCESS) {
+        return st;
+    }
+    *overall = result;
+    return V_STATUS_SUCCESS;
+}
+
+extern "C" int vti_codec_http(const char *service, const char *method, const uint8_t *body,
+                              size_t body_len, uint8_t *out_buf, size_t out_cap, size_t *out_len,
+                              const char **grpc_status, struct vti_codec_mem *mem)
+{
+    v_class_id_t class_id;
+    vuint32_t major;
+    vuint32_t minor;
     v_verb_t verb;
+    const uint8_t *uuid;
     v_status_t st;
     v_status_t overall;
     size_t payload_len;
     size_t framed_len;
-    int watched = 0;
 
     if (service == NULL || method == NULL || out_buf == NULL || out_len == NULL ||
         grpc_status == NULL || mem == NULL || mem->ws == NULL) {
@@ -996,47 +1066,22 @@ extern "C" int vti_codec_http(const char *service, const char *method, const uin
     if (st != V_STATUS_SUCCESS) {
         return 0;
     }
-
+    uuid = vti_class_uuid_bytes(class_id);
+    if (uuid == NULL) {
+        return 0;
+    }
     st = vti_codec_verb_parse(method, &verb);
     if (st != V_STATUS_SUCCESS) {
         return 0;
     }
-
-    vti_codec_rx_prepare(mem, &vim);
-    vplatform_memset(&call, 0, sizeof(call));
-    call.class_id = class_id;
-    call.origin = V_ORIGIN_EXTERNAL;
-    call.verb = verb;
-    call.major = major;
-    call.minor = minor;
-    call.msg = &vim;
-
-    st = vti_codec_decode(body == NULL ? (const uint8_t *)"" : body, body_len, &call, &overall,
-                          mem->ws, mem);
+    if (out_cap < VTI_CODEC_GRPC_HDR) {
+        return -1;
+    }
+    st = vti_codec_serve(uuid, verb, body, body_len, out_buf + VTI_CODEC_GRPC_HDR,
+                         out_cap - VTI_CODEC_GRPC_HDR, &payload_len, &overall, mem);
     if (st != V_STATUS_SUCCESS) {
         return -1;
     }
-    if (overall == V_STATUS_SUCCESS) {
-        /* The reply encode reads the marks, so the watch stays up through it. */
-        vattr_write_watch(mem->attrs, VTI_CODEC_MAX_ATTR);
-        watched = 1;
-        overall = vii_dispatch(&call);
-    }
-
-    if (out_cap < 5u) {
-        if (watched) {
-            vattr_write_unwatch();
-        }
-        return -1;
-    }
-    st = vti_codec_encode(&call, overall, 1, out_buf + 5, out_cap - 5u, &payload_len, mem->ws);
-    if (watched) {
-        vattr_write_unwatch();
-    }
-    if (st != V_STATUS_SUCCESS) {
-        return -1;
-    }
-
     st = vti_codec_grpc_frame(out_buf, out_cap, payload_len, &framed_len);
     if (st != V_STATUS_SUCCESS) {
         return -1;

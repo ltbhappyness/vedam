@@ -5,15 +5,11 @@
 
 # One entry per compile flag. A defconfig key that is not listed here is rejected.
 options:
-  - name: VEDAM_NODE_CLASS
+  - name: VEDAM_NODE_PROFILE
     type: enum
     values: [A, B, C, D, E]
     default: C
     description: Which sample this build is.
-  - name: VEDAM_ENABLE_MQ
-    type: bool
-    default: "y"
-    description: POSIX message queue transport.
   - name: VEDAM_ENABLE_GRPC
     type: bool
     default: "y"
@@ -41,7 +37,7 @@ options:
   - name: VEDAM_ENABLE_WWLOCK
     type: bool
     default: "y"
-    description: Wait-Die path and the wwlock archive. Class E uses the direct path.
+    description: Wait-Die path and the wwlock archive. Profile E uses the direct path.
   - name: VEDAM_BUILD_VEDAMD
     type: bool
     default: "y"

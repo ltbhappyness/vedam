@@ -7,7 +7,7 @@
  *
  * THIS IS GENERATED CODE AND DO NOT EDIT
  */
-#include "vi/class/storage.h"
+#include "api/vi/class/storage.h"
 #include "vii/class/storage.h"
 #include "vii/dispatch.h"
 

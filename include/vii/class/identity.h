@@ -10,7 +10,7 @@
 #ifndef VII_CLASS_IDENTITY_H
 #define VII_CLASS_IDENTITY_H
 
-#include "vi/class/identity.h"
+#include "api/vi/class/identity.h"
 #include "vii/types.h"
 
 #ifdef __cplusplus

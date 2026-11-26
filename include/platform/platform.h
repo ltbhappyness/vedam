@@ -18,7 +18,6 @@
  * - thread  — create / join
  * - sleep   — idle wait
  * - futex   — sleep and wake on one word
- * - mq      — POSIX message queue open / receive / close
  * - env     — getenv
  * - process — daemonize
  *
@@ -26,13 +25,12 @@
  * official gRPC / Connect replace that stack.
  */
 
+#include "platform/env.h"
+#include "platform/futex.h"
 #include "platform/memory.h"
+#include "platform/process.h"
+#include "platform/sleep.h"
 #include "platform/string.h"
 #include "platform/thread.h"
-#include "platform/sleep.h"
-#include "platform/futex.h"
-#include "platform/mq.h"
-#include "platform/env.h"
-#include "platform/process.h"
 
 #endif

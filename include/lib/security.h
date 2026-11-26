@@ -8,7 +8,7 @@
 #ifndef VLIB_SECURITY_H
 #define VLIB_SECURITY_H
 
-#include "vi/types.h"
+#include "api/vi/types.h"
 
 /**
  * @brief Bring up a security object from an internal attribute list.

@@ -7,7 +7,7 @@
  *
  * THIS IS GENERATED CODE AND DO NOT EDIT
  */
-#include "vi/class/contract.h"
+#include "api/vi/class/contract.h"
 #include "vii/class/contract.h"
 #include "vii/dispatch.h"
 

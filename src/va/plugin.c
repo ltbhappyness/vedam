@@ -7,7 +7,7 @@
  *
  * THIS IS GENERATED CODE AND DO NOT EDIT
  */
-#include "vi/class/plugin.h"
+#include "api/vi/class/plugin.h"
 #include "vii/class/plugin.h"
 #include "vii/dispatch.h"
 

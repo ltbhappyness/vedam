@@ -7,7 +7,7 @@
  *
  * THIS IS GENERATED CODE AND DO NOT EDIT
  */
-#include "vi/class/system.h"
+#include "api/vi/class/system.h"
 #include "vii/class/system.h"
 #include "vii/dispatch.h"
 

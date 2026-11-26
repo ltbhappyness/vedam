@@ -5,8 +5,8 @@
  * A changed copy of Vedam is not called Vedam.
  * An application that only calls Vedam keeps its own license. See LICENSE.
  */
-#include "vi/class/system.h"
-#include "vi/vedam.h"
+#include "api/vi/class/system.h"
+#include "api/vi/vedam.h"
 
 #include <stdio.h>
 #include <string.h>

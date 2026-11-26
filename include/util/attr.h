@@ -8,7 +8,7 @@
 #ifndef V_UTIL_ATTR_H
 #define V_UTIL_ATTR_H
 
-#include "vi/types.h"
+#include "api/vi/types.h"
 
 #ifdef __cplusplus
 extern "C" {

@@ -1,4 +1,4 @@
-if(VEDAM_NODE_CLASS STREQUAL "E")
+if(VEDAM_NODE_PROFILE STREQUAL "E")
     add_subdirectory(layering)
     add_subdirectory(codegen)
     return()
@@ -22,12 +22,17 @@ function(vedam_test name)
     if(VEDAM_ENABLE_WWLOCK)
         target_link_libraries(${name} PRIVATE wwlock)
     endif()
-    target_include_directories(${name} PRIVATE ${CMAKE_BINARY_DIR})
     target_compile_options(${name} PRIVATE "-include${VEDAM_CONFIG_HEADER}")
+    # NODE tests bind one well-known socket, so they share one ctest resource.
+    # Every test except ProfileSample requires vedam_profile_samples. That
+    # fixture's cleanup is ProfileSample, so the sample run is last and the
+    # suite above it still sees the .config selection.
     if(OPT_NODE)
-        gtest_discover_tests(${name} PROPERTIES RESOURCE_LOCK vedam_singleton)
+        gtest_discover_tests(${name} PROPERTIES
+            RESOURCE_LOCK vedam_singleton
+            FIXTURES_REQUIRED vedam_profile_samples)
     else()
-        gtest_discover_tests(${name})
+        gtest_discover_tests(${name} PROPERTIES FIXTURES_REQUIRED vedam_profile_samples)
     endif()
 endfunction()
 
@@ -35,6 +40,8 @@ add_subdirectory(ds)
 add_subdirectory(util)
 add_subdirectory(platform)
 add_subdirectory(lock)
+add_subdirectory(events)
+add_subdirectory(bus)
 add_subdirectory(via)
 add_subdirectory(vta)
 add_subdirectory(api)
@@ -46,9 +53,12 @@ vedam_test(vedam_config_test
     LIBS vedam
 )
 
-add_test(NAME ClassSample
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/config/class_sample.py
+add_test(NAME ProfileSample
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/config/profile_sample.py
             --root ${CMAKE_SOURCE_DIR}
             --build ${CMAKE_BINARY_DIR}
 )
-set_tests_properties(ClassSample PROPERTIES RUN_SERIAL TRUE TIMEOUT 10800)
+set_tests_properties(ProfileSample PROPERTIES
+    FIXTURES_CLEANUP vedam_profile_samples
+    RUN_SERIAL TRUE
+    TIMEOUT 10800)

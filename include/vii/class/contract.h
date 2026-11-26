@@ -10,7 +10,7 @@
 #ifndef VII_CLASS_CONTRACT_H
 #define VII_CLASS_CONTRACT_H
 
-#include "vi/class/contract.h"
+#include "api/vi/class/contract.h"
 #include "vii/types.h"
 
 #ifdef __cplusplus

@@ -8,7 +8,7 @@
 #ifndef VLIB_STORAGE_H
 #define VLIB_STORAGE_H
 
-#include "vi/types.h"
+#include "api/vi/types.h"
 
 /**
  * @brief Bring up a storage object from an internal attribute list.

@@ -16,6 +16,16 @@ extern "C" {
 
 enum { VTI_LINK_LOCAL = 0, VTI_LINK_IPC = 1, VTI_LINK_REMOTE = 2, VTI_LINK_COUNT = 3 };
 
+typedef enum vti_carrier_kind {
+    VTI_CARRIER_KIND_DIRECT = 0,
+    VTI_CARRIER_KIND_UDS = 1,
+    VTI_CARRIER_KIND_H2 = 2,
+    VTI_CARRIER_KIND_H3 = 3,
+    VTI_CARRIER_KIND_COAP = 4,
+    VTI_CARRIER_KIND_HOST = 5,
+    VTI_CARRIER_KIND_COUNT
+} vti_carrier_kind_t;
+
 typedef struct vti_desc vti_desc_t;
 
 /**
@@ -39,15 +49,20 @@ struct vti_desc {
     const vti_ops_t *ops;
     void *ctx;
     int link;
+    vti_carrier_kind_t kind;
 };
 
 /**
- * @brief Empty descriptor for @p link. The node must already exist.
+ * @brief Empty descriptor for one carrier kind on @p link.
  *
- * The operations table is the one chosen for that link at vedam_init.
- * The address is applied later by vti_listen or vti_connect.
+ * The address is applied later by vti_listen or vti_connect. This is the only
+ * open. A call on a descriptor that already exists does not allocate.
+ *
+ * @param[in] link         VTI_LINK_LOCAL, VTI_LINK_IPC, or VTI_LINK_REMOTE.
+ * @param[in] carrier_kind Kind to open.
+ * @return A new descriptor, or NULL when the node, the link, or the kind is absent.
  */
-vti_desc_t *vti_open(int link);
+vti_desc_t *vti_open(int link, vti_carrier_kind_t carrier_kind);
 
 /** @brief Close @p desc. The caller that opened it closes it. */
 void vti_close(vti_desc_t *desc);

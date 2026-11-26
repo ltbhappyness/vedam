@@ -7,6 +7,7 @@
  */
 #include "lock/lock.h"
 
+#include "core/node.h"
 #include "platform/platform.h"
 #include "util/log.h"
 #include "wwlock.h"

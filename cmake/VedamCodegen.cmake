@@ -5,8 +5,8 @@ set(MODEL "${CMAKE_SOURCE_DIR}/model")
 set(VEDAM_CLASSES system identity storage security contract plugin)
 
 set(GEN_TREE
-    ${CMAKE_SOURCE_DIR}/include/vi/types.h
-    ${CMAKE_SOURCE_DIR}/include/vi/vedam.h
+    ${CMAKE_SOURCE_DIR}/include/api/vi/types.h
+    ${CMAKE_SOURCE_DIR}/include/api/vi/vedam.h
     ${CMAKE_SOURCE_DIR}/include/vii/types.h
     ${CMAKE_SOURCE_DIR}/include/vii/meta.h
     ${CMAKE_SOURCE_DIR}/src/via/classes.c
@@ -14,8 +14,8 @@ set(GEN_TREE
     ${CMAKE_SOURCE_DIR}/src/vta/class_uuid.c
     ${CMAKE_SOURCE_DIR}/src/vta/struct_codec.cc
     ${CMAKE_SOURCE_DIR}/proto/vedam/v1/types.proto
-    ${CMAKE_SOURCE_DIR}/include/vti/vedam/v1/types.pb.cc
-    ${CMAKE_SOURCE_DIR}/include/vti/vedam/v1/types.pb.h
+    ${CMAKE_SOURCE_DIR}/include/api/vti/vedam/v1/types.pb.cc
+    ${CMAKE_SOURCE_DIR}/include/api/vti/vedam/v1/types.pb.h
 )
 set(GEN_INPUTS
     ${MODEL}/types.yaml
@@ -24,12 +24,12 @@ set(GEN_INPUTS
 )
 foreach(cls IN LISTS VEDAM_CLASSES)
     list(APPEND GEN_TREE
-        ${CMAKE_SOURCE_DIR}/include/vi/class/${cls}.h
+        ${CMAKE_SOURCE_DIR}/include/api/vi/class/${cls}.h
         ${CMAKE_SOURCE_DIR}/include/vii/class/${cls}.h
         ${CMAKE_SOURCE_DIR}/src/va/${cls}.c
         ${CMAKE_SOURCE_DIR}/proto/vedam/${cls}/v1/${cls}.proto
-        ${CMAKE_SOURCE_DIR}/include/vti/vedam/${cls}/v1/${cls}.pb.cc
-        ${CMAKE_SOURCE_DIR}/include/vti/vedam/${cls}/v1/${cls}.pb.h
+        ${CMAKE_SOURCE_DIR}/include/api/vti/vedam/${cls}/v1/${cls}.pb.cc
+        ${CMAKE_SOURCE_DIR}/include/api/vti/vedam/${cls}/v1/${cls}.pb.h
     )
     list(APPEND GEN_INPUTS ${MODEL}/classes/${cls}.yaml)
 endforeach()

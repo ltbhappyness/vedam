@@ -8,7 +8,7 @@
 #ifndef VLIB_IDENTITY_H
 #define VLIB_IDENTITY_H
 
-#include "vi/types.h"
+#include "api/vi/types.h"
 
 /**
  * @brief Bring up a identity object from an internal attribute list.

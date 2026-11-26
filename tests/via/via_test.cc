@@ -85,7 +85,7 @@ TEST_F(Via, AttrCheckBasicGetEverySystemAttribute)
     v_status_t statuses[4];
     vi_msg_t msg = {};
 
-    attrs[0].id = VII_SYSTEM_ATTR_NODE_CLASS;
+    attrs[0].id = VII_SYSTEM_ATTR_NODE_PROFILE;
     attrs[1].id = VII_SYSTEM_ATTR_PROTOCOL_VERSION;
     attrs[2].id = VII_SYSTEM_ATTR_SYSTEM_STATE;
     attrs[2].value.ptr = &state;
@@ -106,8 +106,8 @@ TEST_F(Via, AttrCheckBasicInternalSetOfKnownEnumValue)
     v_status_t status;
     vi_msg_t msg = {};
 
-    attr.id = VII_SYSTEM_ATTR_NODE_CLASS;
-    attr.value.s32 = VI_SYSTEM_NODE_CLASS_C;
+    attr.id = VII_SYSTEM_ATTR_NODE_PROFILE;
+    attr.value.s32 = VI_SYSTEM_NODE_PROFILE_C;
     msg.attr_count = 1;
     msg.attr_list = &attr;
     msg.status_list = &status;
@@ -122,7 +122,7 @@ TEST_F(Via, AttrCheckNegativeUnknownId)
     vi_msg_t msg = {};
     v_status_t unknown = static_cast<v_status_t>(V_STATUS_UNKNOWN_ATTRIBUTE_0 - 1);
 
-    attrs[0].id = VII_SYSTEM_ATTR_NODE_CLASS;
+    attrs[0].id = VII_SYSTEM_ATTR_NODE_PROFILE;
     attrs[1].id = 99;
     msg.attr_count = 2;
     msg.attr_list = attrs;
@@ -138,8 +138,8 @@ TEST_F(Via, AttrCheckNegativeReadOnlyOnExternalSet)
     v_status_t status;
     vi_msg_t msg = {};
 
-    attr.id = VII_SYSTEM_ATTR_NODE_CLASS;
-    attr.value.s32 = VI_SYSTEM_NODE_CLASS_A;
+    attr.id = VII_SYSTEM_ATTR_NODE_PROFILE;
+    attr.value.s32 = VI_SYSTEM_NODE_PROFILE_A;
     msg.attr_count = 1;
     msg.attr_list = &attr;
     msg.status_list = &status;
@@ -154,7 +154,7 @@ TEST_F(Via, AttrCheckBoundsEnumMembershipOnInternalSet)
     v_status_t status;
     vi_msg_t msg = {};
 
-    attr.id = VII_SYSTEM_ATTR_NODE_CLASS;
+    attr.id = VII_SYSTEM_ATTR_NODE_PROFILE;
     attr.value.s32 = 99;
     msg.attr_count = 1;
     msg.attr_list = &attr;
@@ -166,7 +166,8 @@ TEST_F(Via, AttrCheckBoundsEnumMembershipOnInternalSet)
 
 TEST_F(Via, AttrCheckScaleThirtyTwoAttributes)
 {
-    static const v_attr_id_t ids[] = {VII_SYSTEM_ATTR_NODE_CLASS, VII_SYSTEM_ATTR_PROTOCOL_VERSION,
+    static const v_attr_id_t ids[] = {VII_SYSTEM_ATTR_NODE_PROFILE,
+                                      VII_SYSTEM_ATTR_PROTOCOL_VERSION,
                                       VII_SYSTEM_ATTR_RELEASE_COMMIT};
     v_attr_t attrs[kScale] = {};
     v_status_t statuses[kScale];
@@ -217,10 +218,10 @@ TEST_F(Via, VerbCornerDuplicateIdsKeepTheLast)
     vi_msg_t msg = {};
     vii_msg_t call = system_call(V_ORIGIN_EXTERNAL, V_VERB_GET, &msg);
 
-    attrs[0].id = VII_SYSTEM_ATTR_NODE_CLASS;
+    attrs[0].id = VII_SYSTEM_ATTR_NODE_PROFILE;
     attrs[0].value.s32 = 1;
     attrs[1].id = VII_SYSTEM_ATTR_PROTOCOL_VERSION;
-    attrs[2].id = VII_SYSTEM_ATTR_NODE_CLASS;
+    attrs[2].id = VII_SYSTEM_ATTR_NODE_PROFILE;
     attrs[2].value.s32 = 3;
     msg.attr_count = 3;
     msg.attr_list = attrs;
@@ -228,7 +229,7 @@ TEST_F(Via, VerbCornerDuplicateIdsKeepTheLast)
     EXPECT_EQ(vii_verb(system_class(), &call), V_STATUS_SUCCESS);
     ASSERT_EQ(msg.attr_count, 2u);
     EXPECT_EQ(attrs[0].id, static_cast<v_attr_id_t>(VII_SYSTEM_ATTR_PROTOCOL_VERSION));
-    EXPECT_EQ(attrs[1].id, static_cast<v_attr_id_t>(VII_SYSTEM_ATTR_NODE_CLASS));
+    EXPECT_EQ(attrs[1].id, static_cast<v_attr_id_t>(VII_SYSTEM_ATTR_NODE_PROFILE));
     EXPECT_EQ(attrs[1].value.s32, 3);
 }
 
@@ -239,7 +240,7 @@ TEST_F(Via, DispatchBasicGet)
     vi_msg_t msg = {};
     vii_msg_t call = system_call(V_ORIGIN_EXTERNAL, V_VERB_GET, &msg);
 
-    attr.id = VII_SYSTEM_ATTR_NODE_CLASS;
+    attr.id = VII_SYSTEM_ATTR_NODE_PROFILE;
     msg.attr_count = 1;
     msg.attr_list = &attr;
     msg.status_list = &status;
@@ -311,7 +312,7 @@ TEST_F(Via, DispatchScaleThirtyTwoAttributes)
     vii_msg_t call = system_call(V_ORIGIN_EXTERNAL, V_VERB_GET, &msg);
 
     for (vuint32_t i = 0; i < kScale; i++) {
-        attrs[i].id = VII_SYSTEM_ATTR_NODE_CLASS;
+        attrs[i].id = VII_SYSTEM_ATTR_NODE_PROFILE;
     }
     msg.attr_count = kScale;
     msg.attr_list = attrs;

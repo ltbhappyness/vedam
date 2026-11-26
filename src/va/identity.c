@@ -7,7 +7,7 @@
  *
  * THIS IS GENERATED CODE AND DO NOT EDIT
  */
-#include "vi/class/identity.h"
+#include "api/vi/class/identity.h"
 #include "vii/class/identity.h"
 #include "vii/dispatch.h"
 

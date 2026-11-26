@@ -7,7 +7,7 @@
  *
  * THIS IS GENERATED CODE AND DO NOT EDIT
  */
-#include "vi/class/security.h"
+#include "api/vi/class/security.h"
 #include "vii/class/security.h"
 #include "vii/dispatch.h"
 

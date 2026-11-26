@@ -8,7 +8,7 @@
 #ifndef VLIB_PLUGIN_H
 #define VLIB_PLUGIN_H
 
-#include "vi/types.h"
+#include "api/vi/types.h"
 
 /**
  * @brief Bring up a plugin object from an internal attribute list.

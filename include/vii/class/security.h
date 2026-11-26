@@ -10,7 +10,7 @@
 #ifndef VII_CLASS_SECURITY_H
 #define VII_CLASS_SECURITY_H
 
-#include "vi/class/security.h"
+#include "api/vi/class/security.h"
 #include "vii/types.h"
 
 #ifdef __cplusplus

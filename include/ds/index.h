@@ -8,7 +8,7 @@
 #ifndef VDS_INDEX_H
 #define VDS_INDEX_H
 
-#include "vi/types.h"
+#include "api/vi/types.h"
 
 /**
  * @brief Dense pointer table. A NULL slot means the index is empty.

@@ -12,6 +12,7 @@
 
 #if VEDAM_ENABLE_CONNECT
 
+#include "core/node.h"
 #include "util/log.h"
 #include "util/trace.h"
 

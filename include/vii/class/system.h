@@ -10,7 +10,7 @@
 #ifndef VII_CLASS_SYSTEM_H
 #define VII_CLASS_SYSTEM_H
 
-#include "vi/class/system.h"
+#include "api/vi/class/system.h"
 #include "vii/types.h"
 
 #ifdef __cplusplus
@@ -26,12 +26,12 @@ typedef enum _vii_system_attr_t {
     VII_SYSTEM_ATTR_UNSPECIFIED = 0,
     /**
      * @brief The letter this build was compiled as. Not a runtime job title.
-     * @type vi_system_node_class_t
+     * @type vi_system_node_profile_t
      * @kind S32
-     * @values vi_system_node_class_t
+     * @values vi_system_node_profile_t
      * @flags READ_ONLY
      */
-    VII_SYSTEM_ATTR_NODE_CLASS = 1,
+    VII_SYSTEM_ATTR_NODE_PROFILE = 1,
     /**
      * @brief Agreed message version for this node. This era always reports major 0 and minor 1.
      * @type v_version_t

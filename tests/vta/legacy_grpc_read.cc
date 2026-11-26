@@ -11,11 +11,11 @@ extern "C" {
 #include "util/attr.h"
 }
 
+#include "api/vi/class/system.h"
+#include "api/vi/vedam.h"
+#include "api/vti/vedam/system/v1/system.pb.h"
+#include "api/vti/vedam/v1/types.pb.h"
 #include "core/node.h"
-#include "vedam/system/v1/system.pb.h"
-#include "vedam/v1/types.pb.h"
-#include "vi/class/system.h"
-#include "vi/vedam.h"
 #include "vii/class/system.h"
 #include "vii/meta.h"
 #include "vti/codec.h"
@@ -32,6 +32,25 @@ extern "C" {
 #include <unistd.h>
 
 #include <string>
+
+/**
+ * @brief Return the remote H2 listen descriptor.
+ *
+ * @return Listen descriptor, or NULL when that carrier is absent.
+ */
+static vti_desc_t *remote_rx(void)
+{
+    vint32_t slot;
+
+    if (vedam_node() == nullptr) {
+        return nullptr;
+    }
+    slot = vti_link_find(&vedam_node()->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_H2);
+    if (slot < 0) {
+        return nullptr;
+    }
+    return vedam_node()->link[VTI_LINK_REMOTE].carrier[slot]->rx;
+}
 
 /**
  * @brief Wait until a TCP accept is possible on @p port.
@@ -166,7 +185,7 @@ int vedam_legacy_grpc(void)
         return 1;
     }
 #if VEDAM_ENABLE_GRPC
-    bound = vti_grpc_bound(vedam_node()->rx[VTI_LINK_REMOTE]);
+    bound = vti_grpc_bound(remote_rx());
 #else
     bound = nullptr;
 #endif
@@ -185,7 +204,7 @@ int vedam_legacy_grpc(void)
         return 1;
     }
 
-    req.add_attrs()->set_id(VI_SYSTEM_ATTR_NODE_CLASS);
+    req.add_attrs()->set_id(VI_SYSTEM_ATTR_NODE_PROFILE);
     req.add_attrs()->set_id(VI_SYSTEM_ATTR_PROTOCOL_VERSION);
     req.SerializeToString(&payload);
     if (http_call(static_cast<uint16_t>(port), "vedam.system.v1.SystemService", "Get", payload,
@@ -228,7 +247,7 @@ TEST(VtaHttp, EmptyCommitWithRealGet)
 
     ASSERT_EQ(vedam_init(), V_STATUS_SUCCESS);
 #if VEDAM_ENABLE_GRPC
-    bound = vti_grpc_bound(vedam_node()->rx[VTI_LINK_REMOTE]);
+    bound = vti_grpc_bound(remote_rx());
 #else
     bound = nullptr;
 #endif
@@ -310,7 +329,7 @@ int start_http(uint16_t *port)
     g_test_classes[V_CLASS_SYSTEM].body[V_VERB_GET] = test_system_get;
     vedam_node()->classes = g_test_classes;
 #if VEDAM_ENABLE_GRPC
-    bound = vti_grpc_bound(vedam_node()->rx[VTI_LINK_REMOTE]);
+    bound = vti_grpc_bound(remote_rx());
 #else
     bound = nullptr;
 #endif

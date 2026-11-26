@@ -11,8 +11,8 @@ A per-package template also fills {major}, once per major in uuid_lines.
 from __future__ import annotations
 
 EMIT = [
-    ("c/vi_types.h.j2", "include/vi/types.h"),
-    ("c/vi_vedam.h.j2", "include/vi/vedam.h"),
+    ("c/vi_types.h.j2", "include/api/vi/types.h"),
+    ("c/vi_vedam.h.j2", "include/api/vi/vedam.h"),
     ("c/vii_types.h.j2", "include/vii/types.h"),
     ("c/vii_meta.h.j2", "include/vii/meta.h"),
     ("c/classes.c.j2", "src/via/classes.c"),
@@ -23,7 +23,7 @@ EMIT = [
 ]
 
 PER_CLASS = [
-    ("c/class_vi.h.j2", "include/vi/class/{name}.h"),
+    ("c/class_vi.h.j2", "include/api/vi/class/{name}.h"),
     ("c/class_vii.h.j2", "include/vii/class/{name}.h"),
     ("c/class_va.c.j2", "src/va/{name}.c"),
 ]

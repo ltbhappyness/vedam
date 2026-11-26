@@ -8,11 +8,35 @@
 #ifndef V_UTIL_TRACE_H
 #define V_UTIL_TRACE_H
 
-#include <stdio.h>
+#include "util/log.h"
 
-#define vtrace_enter() fprintf(stdout, "trace %s:%d enter\n", __func__, __LINE__)
-#define vtrace_exit() fprintf(stdout, "trace %s:%d exit\n", __func__, __LINE__)
-#define vtrace_state(fmt, ...) \
-    fprintf(stdout, "trace %s:%d " fmt "\n", __func__, __LINE__, ##__VA_ARGS__)
+/**
+ * @brief Post enter, exit, and state on vedam_node()->trace.
+ *
+ * The record has the same shape as a log record. It does not copy a Vedam
+ * message. A null node or a null instance writes nothing. The caller includes
+ * core/node.h. The trace default threshold is info.
+ */
+#define vtrace_enter()                                                                             \
+    do {                                                                                           \
+        vedam_t *node_ = vedam_node();                                                             \
+        if (node_ != NULL) {                                                                       \
+            (void)vlog_emit(node_->trace, VLOG_INFO, __func__, __LINE__, "enter");                 \
+        }                                                                                          \
+    } while (0)
+#define vtrace_exit()                                                                              \
+    do {                                                                                           \
+        vedam_t *node_ = vedam_node();                                                             \
+        if (node_ != NULL) {                                                                       \
+            (void)vlog_emit(node_->trace, VLOG_INFO, __func__, __LINE__, "exit");                  \
+        }                                                                                          \
+    } while (0)
+#define vtrace_state(fmt, ...)                                                                     \
+    do {                                                                                           \
+        vedam_t *node_ = vedam_node();                                                             \
+        if (node_ != NULL) {                                                                       \
+            (void)vlog_emit(node_->trace, VLOG_INFO, __func__, __LINE__, fmt, ##__VA_ARGS__);      \
+        }                                                                                          \
+    } while (0)
 
 #endif

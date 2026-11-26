@@ -8,19 +8,22 @@
  * Round 8: local get skips the codec; queue and HTTP carry per-attribute status;
  * two HTTP calls on one connected descriptor share one TCP socket.
  */
+#include "api/vi/class/system.h"
+#include "api/vi/vedam.h"
 #include "core/node.h"
 #include "util/attr.h"
-#include "vi/class/system.h"
-#include "vi/vedam.h"
 #include "vii/class/system.h"
 #include "vii/meta.h"
 #include "vti/codec.h"
 #include "vti/grpc.h"
-#include "vti/mq.h"
+#include "vti/uds.h"
 #include "vti/vti.h"
 
 #include <stdio.h>
 #include <string.h>
+
+static vti_desc_t *remote_rx(void);
+static vti_desc_t *connect_link(int link);
 
 enum {
     TEST_COMMIT_LEN = 40,
@@ -75,7 +78,7 @@ static int test_local_skips_codec(void)
     memset(&attr, 0, sizeof(attr));
     memset(&status, 0, sizeof(status));
     memset(&vim, 0, sizeof(vim));
-    attr.id = VI_SYSTEM_ATTR_NODE_CLASS;
+    attr.id = VI_SYSTEM_ATTR_NODE_PROFILE;
     status = (v_status_t)0x7fff;
     vim.attr_count = 1;
     vim.attr_list = &attr;
@@ -108,7 +111,7 @@ static void fill_mixed(v_attr_t *attrs, v_status_t *statuses, vi_msg_t *vim, vii
     memset(statuses, 0, sizeof(statuses[0]) * 2);
     memset(vim, 0, sizeof(*vim));
     memset(msg, 0, sizeof(*msg));
-    attrs[0].id = VI_SYSTEM_ATTR_NODE_CLASS;
+    attrs[0].id = VI_SYSTEM_ATTR_NODE_PROFILE;
     attrs[1].id = 9999;
     vim->attr_count = 2;
     vim->attr_list = attrs;
@@ -145,43 +148,29 @@ static int expect_mixed(v_status_t rc, const v_status_t *statuses)
     return 0;
 }
 
-#if VEDAM_ENABLE_MQ
 /**
- * @brief Carry mixed statuses over the message queue.
+ * @brief Carry mixed statuses over the unix socket.
  *
  * @return 0 on success, 1 on failure.
  */
-static int test_mq_mixed(void)
+static int test_uds_mixed(void)
 {
     v_attr_t attrs[2];
     v_status_t statuses[2];
     vi_msg_t vim;
     vii_msg_t msg;
     vti_desc_t *tx;
-    const char *qname;
     v_status_t rc;
 
     rc = vedam_init();
     if (rc != V_STATUS_SUCCESS) {
-        return fail("init mq", rc);
+        return fail("init uds", rc);
     }
 
-    tx = vti_open(VTI_LINK_IPC);
+    tx = connect_link(VTI_LINK_IPC);
     if (tx == NULL) {
         vedam_deinit();
-        return fail("mq open", V_STATUS_NO_MEMORY);
-    }
-    qname = vti_mq_bound(vedam_node()->rx[VTI_LINK_IPC]);
-    if (qname == NULL) {
-        vti_close(tx);
-        vedam_deinit();
-        return fail("mq bound", V_STATUS_FAILURE);
-    }
-    rc = vti_connect(tx, qname);
-    if (rc != V_STATUS_SUCCESS) {
-        vti_close(tx);
-        vedam_deinit();
-        return fail("mq connect", rc);
+        return fail("uds connect", V_STATUS_FAILURE);
     }
 
     fill_mixed(attrs, statuses, &vim, &msg);
@@ -196,7 +185,6 @@ static int test_mq_mixed(void)
     vedam_deinit();
     return 0;
 }
-#endif /* VEDAM_ENABLE_MQ */
 
 #if VEDAM_ENABLE_GRPC
 /**
@@ -219,13 +207,13 @@ static int test_http_mixed(void)
         return fail("init http", rc);
     }
 
-    bound = vti_grpc_bound(vedam_node()->rx[VTI_LINK_REMOTE]);
+    bound = vti_grpc_bound(remote_rx());
     if (bound == NULL) {
         vedam_deinit();
         return fail("http bound", V_STATUS_FAILURE);
     }
 
-    tx = vti_open(VTI_LINK_REMOTE);
+    tx = vti_open(VTI_LINK_REMOTE, VTI_CARRIER_KIND_H2);
     if (tx == NULL) {
         vedam_deinit();
         return fail("http open", V_STATUS_NO_MEMORY);
@@ -271,13 +259,13 @@ static int test_http_one_socket(void)
         return fail("init one socket", rc);
     }
 
-    bound = vti_grpc_bound(vedam_node()->rx[VTI_LINK_REMOTE]);
+    bound = vti_grpc_bound(remote_rx());
     if (bound == NULL) {
         vedam_deinit();
         return fail("one socket bound", V_STATUS_FAILURE);
     }
 
-    tx = vti_open(VTI_LINK_REMOTE);
+    tx = vti_open(VTI_LINK_REMOTE, VTI_CARRIER_KIND_H2);
     if (tx == NULL) {
         vedam_deinit();
         return fail("one socket open", V_STATUS_NO_MEMORY);
@@ -326,7 +314,7 @@ static int test_http_one_socket(void)
 #endif /* VEDAM_ENABLE_GRPC */
 
 /**
- * @brief Test-only System get body: fills the node class, the state, and the commit text.
+ * @brief Test-only System get body: fills the node profile, the state, and the commit text.
  *
  * The text goes through vattr_put_text, so the caller's room decides overflow.
  *
@@ -347,8 +335,8 @@ static v_status_t test_system_get(vuint32_t major, vuint32_t minor, vi_msg_t *ms
     for (i = 0; i < msg->attr_count; i++) {
         attr = &msg->attr_list[i];
         st = V_STATUS_SUCCESS;
-        if (attr->id == VII_SYSTEM_ATTR_NODE_CLASS) {
-            attr->value.s32 = VI_SYSTEM_NODE_CLASS_C;
+        if (attr->id == VII_SYSTEM_ATTR_NODE_PROFILE) {
+            attr->value.s32 = VI_SYSTEM_NODE_PROFILE_C;
         } else if (attr->id == VII_SYSTEM_ATTR_SYSTEM_STATE) {
             ((vi_system_state_t *)attr->value.ptr)->operational = VI_SYSTEM_STATE_READY;
         } else if (attr->id == VII_SYSTEM_ATTR_RELEASE_COMMIT) {
@@ -472,6 +460,25 @@ static void stop_with_test_get(vti_desc_t *tx)
 }
 
 /**
+ * @brief Return the remote H2 listen descriptor.
+ *
+ * @return Listen descriptor, or NULL when that carrier is absent.
+ */
+static vti_desc_t *remote_rx(void)
+{
+    vint32_t slot;
+
+    if (vedam_node() == NULL) {
+        return NULL;
+    }
+    slot = vti_link_find(&vedam_node()->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_H2);
+    if (slot < 0) {
+        return NULL;
+    }
+    return vedam_node()->link[VTI_LINK_REMOTE].carrier[slot]->rx;
+}
+
+/**
  * @brief Open and connect a client descriptor to this node's listener on @p link.
  *
  * @param[in] link VTI_LINK_IPC or VTI_LINK_REMOTE
@@ -479,26 +486,29 @@ static void stop_with_test_get(vti_desc_t *tx)
  */
 static vti_desc_t *connect_link(int link)
 {
+    char path[108];
     const char *addr;
     vti_desc_t *tx;
+    vti_desc_t *rx;
 
     if (link == VTI_LINK_IPC) {
-#if VEDAM_ENABLE_MQ
-        addr = vti_mq_bound(vedam_node()->rx[VTI_LINK_IPC]);
-#else
-        addr = NULL;
-#endif
+        if (vti_uds_path(path, sizeof(path)) != 0) {
+            return NULL;
+        }
+        addr = path;
     } else {
 #if VEDAM_ENABLE_GRPC
-        addr = vti_grpc_bound(vedam_node()->rx[VTI_LINK_REMOTE]);
+        rx = remote_rx();
+        addr = vti_grpc_bound(rx);
 #else
+        (void)rx;
         addr = NULL;
 #endif
     }
     if (addr == NULL) {
         return NULL;
     }
-    tx = vti_open(link);
+    tx = vti_open(link, link == VTI_LINK_IPC ? VTI_CARRIER_KIND_UDS : VTI_CARRIER_KIND_H2);
     if (tx == NULL) {
         return NULL;
     }
@@ -843,11 +853,9 @@ int vedam_legacy_codec(void)
     if (test_local_skips_codec() != 0) {
         return 1;
     }
-#if VEDAM_ENABLE_MQ
-    if (test_mq_mixed() != 0) {
+    if (test_uds_mixed() != 0) {
         return 1;
     }
-#endif
 #if VEDAM_ENABLE_GRPC
     if (test_http_mixed() != 0) {
         return 1;

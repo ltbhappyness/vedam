@@ -21,7 +21,11 @@ enum {
     VTI_CODEC_BUF_SIZE = 8192,
     VTI_CODEC_MAX_ATTR = 32,
     VTI_CODEC_VALUE_MAX = 256,
-    VTI_CODEC_KEY_MAX = 256
+    VTI_CODEC_KEY_MAX = 256,
+    VTI_CODEC_UUID_LEN = 16,
+    VTI_CODEC_VERB_LEN = 1,
+    VTI_CODEC_RECORD_PREFIX = 17,
+    VTI_CODEC_GRPC_HDR = 5
 };
 
 /**
@@ -117,6 +121,27 @@ v_status_t vti_codec_decode(const uint8_t *buf, size_t len, vii_msg_t *call, v_s
  * @param[out]    msg Server message to fill by vti_codec_decode
  */
 void vti_codec_rx_prepare(struct vti_codec_mem *mem, vi_msg_t *msg);
+
+/**
+ * @brief Resolve @p uuid, decode one Message, and dispatch it.
+ *
+ * Origin is external. @p verb is the id vti_codec_verb_parse returns for an
+ * RPC name. The reply Message is written at @p out with no frame in front.
+ *
+ * @param[in]     uuid     Sixteen class bytes
+ * @param[in]     verb     Verb id
+ * @param[in]     body     Message bytes, already outside any frame
+ * @param[in]     body_len Length of @p body
+ * @param[out]    out      Reply Message bytes
+ * @param[in]     out_cap  Capacity of @p out
+ * @param[out]    out_len  Reply Message length
+ * @param[out]    overall  Dispatch status
+ * @param[in,out] mem      Connection-owned codec memory
+ * @return V_STATUS_SUCCESS, or a failure before a reply is written.
+ */
+v_status_t vti_codec_serve(const uint8_t *uuid, v_verb_t verb, const uint8_t *body, size_t body_len,
+                           uint8_t *out, size_t out_cap, size_t *out_len, v_status_t *overall,
+                           struct vti_codec_mem *mem);
 
 /**
  * @brief Serve one HTTP verb using connection-owned @p mem and @p out_buf.

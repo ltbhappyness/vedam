@@ -10,7 +10,7 @@
 #ifndef VII_CLASS_PLUGIN_H
 #define VII_CLASS_PLUGIN_H
 
-#include "vi/class/plugin.h"
+#include "api/vi/class/plugin.h"
 #include "vii/types.h"
 
 #ifdef __cplusplus

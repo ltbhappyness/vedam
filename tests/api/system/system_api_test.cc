@@ -5,8 +5,8 @@
  * A changed copy of Vedam is not called Vedam.
  * An application that only calls Vedam keeps its own license. See LICENSE.
  */
-#include "vi/class/system.h"
-#include "vi/vedam.h"
+#include "api/vi/class/system.h"
+#include "api/vi/vedam.h"
 
 #include <gtest/gtest.h>
 
@@ -33,7 +33,7 @@ TEST(SystemApi, OneAttribute)
     v_attr_t attr = {};
     v_status_t status = V_STATUS_FAILURE;
 
-    attr.id = VI_SYSTEM_ATTR_NODE_CLASS;
+    attr.id = VI_SYSTEM_ATTR_NODE_PROFILE;
     msg.attr_list = &attr;
     msg.status_list = &status;
     msg.attr_count = 1;

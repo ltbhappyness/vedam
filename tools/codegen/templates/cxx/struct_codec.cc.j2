@@ -6,7 +6,7 @@
 
 #include "platform/memory.h"
 {% for cls in classes if cls.structs %}
-#include "{{ package }}/{{ cls.name }}/v{{ cls.latest.major }}/{{ cls.name }}.pb.h"
+#include "api/vti/{{ package }}/{{ cls.name }}/v{{ cls.latest.major }}/{{ cls.name }}.pb.h"
 #include "vii/class/{{ cls.name }}.h"
 {% endfor %}
 

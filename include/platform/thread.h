@@ -45,6 +45,45 @@ int vplatform_thread_join(vplatform_thread_t *thread);
  */
 int vplatform_thread_detach(vplatform_thread_t *thread);
 
+/**
+ * @brief Mutex stored by the caller. The platform body does not use a process-wide lock.
+ */
+typedef struct vplatform_mutex {
+    void *handle;
+} vplatform_mutex_t;
+
+/**
+ * @brief Prepare @p mutex for lock and unlock.
+ *
+ * @param[out] mutex Mutex storage. Not NULL.
+ * @return 0 on success, non-zero on failure.
+ */
+int vplatform_mutex_init(vplatform_mutex_t *mutex);
+
+/**
+ * @brief Take @p mutex. The caller does not hold it across a wait.
+ *
+ * @param[in,out] mutex Mutex from vplatform_mutex_init.
+ * @return 0 on success, non-zero on failure.
+ */
+int vplatform_mutex_lock(vplatform_mutex_t *mutex);
+
+/**
+ * @brief Release @p mutex.
+ *
+ * @param[in,out] mutex Mutex held by this thread.
+ * @return 0 on success, non-zero on failure.
+ */
+int vplatform_mutex_unlock(vplatform_mutex_t *mutex);
+
+/**
+ * @brief Release @p mutex and its platform body.
+ *
+ * @param[in,out] mutex Mutex from vplatform_mutex_init, or a zeroed mutex.
+ * @return 0 on success, non-zero on failure.
+ */
+int vplatform_mutex_destroy(vplatform_mutex_t *mutex);
+
 #ifdef __cplusplus
 }
 #endif

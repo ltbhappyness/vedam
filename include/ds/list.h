@@ -8,7 +8,7 @@
 #ifndef VDS_LIST_H
 #define VDS_LIST_H
 
-#include "vi/types.h"
+#include "api/vi/types.h"
 
 #include <stddef.h>
 
@@ -101,7 +101,8 @@ static inline int vds_list_empty(const struct vds_list *head)
 /**
  * @brief Walk @p head. Do not unlink the current node.
  */
-#define vds_list_for_each(pos, head) for ((pos) = (head)->next; (pos) != (head); (pos) = (pos)->next)
+#define vds_list_for_each(pos, head)                                                               \
+    for ((pos) = (head)->next; (pos) != (head); (pos) = (pos)->next)
 
 /**
  * @brief Walk @p head. @p tmp keeps the walk valid when the current node is unlinked.

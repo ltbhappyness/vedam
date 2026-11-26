@@ -9,6 +9,7 @@
 #define VEDAM_NODE_H
 
 #include "lock/store.h"
+#include "vti/link.h"
 #include "vti/vti.h"
 
 #include <stddef.h>
@@ -24,24 +25,29 @@ struct vii_class;
 /**
  * @brief Process-wide node.
  *
- * @p rx and @p ops are indexed by VTI_LINK_LOCAL, VTI_LINK_IPC, and
- * VTI_LINK_REMOTE. Receivers stay open for the life of the node. @p ops
- * is how vti_open picks a table. Sender descriptors are not a fixed set
- * here; the caller that opened a sender closes it. @p uuid_map maps a
- * 16-byte vertical id to class index, major, and minor for IPC.
- * @p service_map maps a gRPC service name the same way for remote.
- * @p uuid_hits and @p service_hits hold the values allocated with those maps.
- * @p classes is the class table, indexed by class id.
+ * @p link is indexed by VTI_LINK_LOCAL, VTI_LINK_IPC, and VTI_LINK_REMOTE.
+ * Each link holds the carriers filled at init. A listen descriptor lives in
+ * that carrier's rx. Sender descriptors are not a fixed set here; the caller
+ * that opened a sender closes it. @p uuid_map maps a 16-byte vertical id to
+ * class index, major, and minor for IPC. @p service_map maps a gRPC service
+ * name the same way for remote. @p uuid_hits and @p service_hits hold the
+ * values allocated with those maps. @p classes is the class table, indexed
+ * by class id. @p log and @p trace are the two queues opened by vedam_init.
+ * Each instance holds its own threshold. The log default is warning. The
+ * trace default is info.
  */
+typedef struct vlog vlog_t;
+
 typedef struct vedam_node {
-    vti_desc_t *rx[VTI_LINK_COUNT];
-    const vti_ops_t *ops[VTI_LINK_COUNT];
+    struct vti_link link[VTI_LINK_COUNT];
     struct vedam_lockdb *locks;
     struct vds_hash *uuid_map;
     void *uuid_hits;
     struct vds_hash *service_map;
     void *service_hits;
     const struct vii_class *classes;
+    vlog_t *log;
+    vlog_t *trace;
 } vedam_t;
 
 /**

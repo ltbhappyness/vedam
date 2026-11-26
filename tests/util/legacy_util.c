@@ -7,8 +7,8 @@
  *
  * Lightweight helpers that do not need a live System singleton.
  */
+#include "api/vi/class/system.h"
 #include "util/attr.h"
-#include "vi/class/system.h"
 #include "vii/class/system.h"
 #include "vii/meta.h"
 
@@ -48,10 +48,10 @@ static int test_attr_collapse(void)
     v_attr_t attrs[4];
     vuint32_t n;
 
-    attrs[0].id = VI_SYSTEM_ATTR_NODE_CLASS;
+    attrs[0].id = VI_SYSTEM_ATTR_NODE_PROFILE;
     attrs[0].value.s32 = 1;
     attrs[1].id = VI_SYSTEM_ATTR_PROTOCOL_VERSION;
-    attrs[2].id = VI_SYSTEM_ATTR_NODE_CLASS;
+    attrs[2].id = VI_SYSTEM_ATTR_NODE_PROFILE;
     attrs[2].value.s32 = 3;
     attrs[3].id = VI_SYSTEM_ATTR_SYSTEM_STATE;
 
@@ -62,7 +62,7 @@ static int test_attr_collapse(void)
     if (attrs[0].id != VI_SYSTEM_ATTR_PROTOCOL_VERSION) {
         return fail("attr collapse order");
     }
-    if (attrs[1].id != VI_SYSTEM_ATTR_NODE_CLASS || attrs[1].value.s32 != 3) {
+    if (attrs[1].id != VI_SYSTEM_ATTR_NODE_PROFILE || attrs[1].value.s32 != 3) {
         return fail("attr collapse last wins");
     }
     if (attrs[2].id != VI_SYSTEM_ATTR_SYSTEM_STATE) {

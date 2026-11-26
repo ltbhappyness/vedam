@@ -10,14 +10,14 @@ uuid_lines:
     commit: "312808c619d5ce0b59c5a6cfee1f4e297b4a6a4c"
 
 enums:
-  - c_type: vi_system_node_class_t
-    prefix: VI_SYSTEM_NODE_CLASS_
+  - c_type: vi_system_node_profile_t
+    prefix: VI_SYSTEM_NODE_PROFILE_
     values:
       - {name: UNSPECIFIED, value: 0, comment: No role has been chosen.}
       - {name: A, value: 1, comment: "Full host libraries, all ordinary links, the daemon. It is not a different call shape."}
       - {name: B, value: 2, comment: "The same host shape as A. It is not a second protocol."}
-      - {name: C, value: 3, comment: "The default host: queue, TCP, and the local socket, plus the daemon. It does not include the compiler path."}
-      - {name: D, value: 4, comment: "Host libraries with the byte links off. It does not listen on a queue or a socket."}
+      - {name: C, value: 3, comment: "The default host: the unix socket, TCP, and the local call, plus the daemon. It does not include the compiler path."}
+      - {name: D, value: 4, comment: "Host libraries with the byte links off. It does not listen on a socket."}
       - {name: E, value: 5, comment: "A WebAssembly build of the libraries. No daemon, no lock, no byte links. It does not run on the machine that merely hosts the page."}
   - c_type: vi_system_state_e
     prefix: VI_SYSTEM_STATE_
@@ -66,9 +66,9 @@ verbs:
     comment: Push changed attributes to current subscribers.
 
 attrs:
-  NODE_CLASS:
+  NODE_PROFILE:
     id: 1
-    type: vi_system_node_class_t
+    type: vi_system_node_profile_t
     visibility: public
     flags_public: [READ_ONLY]
     flags_internal: [READ_ONLY]

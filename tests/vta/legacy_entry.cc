@@ -23,13 +23,9 @@ TEST(VtaCodecLegacy, ExistingCases)
     EXPECT_EQ(vedam_legacy_codec(), 0);
 }
 
-TEST(VtaValues, BasicStructAndTextOverMq)
+TEST(VtaValues, BasicStructAndTextOverUds)
 {
-#if !VEDAM_ENABLE_MQ
-    GTEST_SKIP() << "mq disabled in this defconfig";
-#else
     EXPECT_EQ(vedam_vta_values(VTI_LINK_IPC), 0);
-#endif
 }
 
 TEST(VtaValues, BasicStructAndTextOverHttp)
@@ -41,13 +37,9 @@ TEST(VtaValues, BasicStructAndTextOverHttp)
 #endif
 }
 
-TEST(VtaValues, BoundsTextOverMq)
+TEST(VtaValues, BoundsTextOverUds)
 {
-#if !VEDAM_ENABLE_MQ
-    GTEST_SKIP() << "mq disabled in this defconfig";
-#else
     EXPECT_EQ(vedam_vta_text_bounds(VTI_LINK_IPC), 0);
-#endif
 }
 
 TEST(VtaValues, BoundsTextOverHttp)
@@ -59,13 +51,9 @@ TEST(VtaValues, BoundsTextOverHttp)
 #endif
 }
 
-TEST(VtaValues, BoundsListOverMq)
+TEST(VtaValues, BoundsListOverUds)
 {
-#if !VEDAM_ENABLE_MQ
-    GTEST_SKIP() << "mq disabled in this defconfig";
-#else
     EXPECT_EQ(vedam_vta_list(VTI_LINK_IPC), 0);
-#endif
 }
 
 TEST(VtaValues, BoundsListOverHttp)
@@ -77,13 +65,9 @@ TEST(VtaValues, BoundsListOverHttp)
 #endif
 }
 
-TEST(VtaValues, EmptyCommitOverMq)
+TEST(VtaValues, EmptyCommitOverUds)
 {
-#if !VEDAM_ENABLE_MQ
-    GTEST_SKIP() << "mq disabled in this defconfig";
-#else
     EXPECT_EQ(vedam_vta_empty_commit(VTI_LINK_IPC), 0);
-#endif
 }
 
 TEST(VtaValues, EmptyCommitOverHttp)
@@ -95,13 +79,9 @@ TEST(VtaValues, EmptyCommitOverHttp)
 #endif
 }
 
-TEST(VtaValues, BoundsFullTextOverMq)
+TEST(VtaValues, BoundsFullTextOverUds)
 {
-#if !VEDAM_ENABLE_MQ
-    GTEST_SKIP() << "mq disabled in this defconfig";
-#else
     EXPECT_EQ(vedam_vta_full_text(VTI_LINK_IPC), 0);
-#endif
 }
 
 TEST(VtaValues, BoundsFullTextOverHttp)

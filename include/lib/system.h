@@ -8,7 +8,7 @@
 #ifndef VLIB_SYSTEM_H
 #define VLIB_SYSTEM_H
 
-#include "vi/types.h"
+#include "api/vi/types.h"
 
 /**
  * @brief Bring up a system object from an internal attribute list.

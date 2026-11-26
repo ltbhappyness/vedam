@@ -10,6 +10,7 @@
 #include "vii/dispatch.h"
 #include "vti/inproc.h"
 
+#include "core/node.h"
 #include "platform/platform.h"
 #include "util/log.h"
 #include "util/trace.h"

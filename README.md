@@ -42,9 +42,15 @@ Adding a vertical is a YAML file in `model/classes/` plus a row in `model/types.
 
 ## Transports at init
 
-The local link is in-process. The IPC link is the message queue when `VEDAM_ENABLE_MQ` is on, and otherwise the Unix-socket transport when `VEDAM_ENABLE_GRPC_UDS` is on. The remote link is TCP when `VEDAM_ENABLE_GRPC` is on, and otherwise Connect when `VEDAM_ENABLE_CONNECT` is on. A link that is off does not listen. Init does not read a transport choice from the environment.
+The local link is in-process. The IPC link is a stream unix socket at
+`$XDG_RUNTIME_DIR/vedam/vedamd.sock`, or `/tmp/vedam-<uid>/vedamd.sock` when
+that directory variable is unset. The remote link is TCP when `VEDAM_ENABLE_GRPC`
+is on, and otherwise Connect when `VEDAM_ENABLE_CONNECT` is on. A remote link
+that is off does not listen. Profile E does not listen on the unix socket. Init
+does not read a transport choice from the environment.
 
-The listen address is fixed in `vedam_init`: `/vedam.<pid>` for the message queue, `/tmp/vedamd.<pid>.sock` for the Unix socket, and `127.0.0.1:0` for TCP. Connect listens with an empty address and does not open a socket.
+The listen address for TCP is `127.0.0.1:0`. Connect listens with an empty
+address and does not open a socket.
 
 `grpc` is HTTP/1.1 with a five-byte length prefix and a protobuf `Message`. libprotobuf is the codec. The gRPC C++ library is not linked.
 
@@ -63,7 +69,7 @@ cmake --install build
 ctest --test-dir build --output-on-failure
 ```
 
-Configure reads the committed `.config` and fails if that file is missing. `VEDAM_CONFIG_FILE` selects another file for that configure only and does not write `.config`. Classes A–D build the host libraries. Class E builds `libvedam.wasm` and requires `emcc`. `ctest --test-dir build -R ClassSample` rebuilds the same `build` directory once per class sample.
+Configure reads the committed `.config` and fails if that file is missing. `VEDAM_CONFIG_FILE` selects another file for that configure only and does not write `.config`. Profiles A–D build the host libraries. Profile E builds `libvedam.wasm` and requires `emcc`. `ctest --test-dir build -R ProfileSample` rebuilds the same `build` directory once per profile sample.
 
 The install prefix is `install/` beside `build/`. `install/include/vi` is the in-process API. `install/include/vti` is the generated protobuf headers for an IPC or remote peer. `install/lib` holds `libvedam.so`, `libvedam.a`, and `libwwlock.a`. It does not hold `libwwlock.so`. `install/bin` holds `vedamd`, which links `libvedam.so`. `ldd` on that shared library lists `libpthread`, `librt`, and `libprotobuf`. It does not list wwlock. An app that links the static archives passes `-lvedam -lwwlock` plus those system libraries.
 

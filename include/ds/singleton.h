@@ -8,7 +8,7 @@
 #ifndef VDS_SINGLETON_H
 #define VDS_SINGLETON_H
 
-#include "vi/types.h"
+#include "api/vi/types.h"
 
 /**
  * @brief One object slot. The object pointer is owned by the caller.

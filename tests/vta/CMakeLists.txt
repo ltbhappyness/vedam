@@ -6,4 +6,7 @@ vedam_test(vedam_vta_http_test NODE
     SOURCES legacy_grpc_read.cc
     LIBS vedam
 )
-target_include_directories(vedam_vta_http_test PRIVATE ${CMAKE_SOURCE_DIR}/include/vti)
+vedam_test(vedam_vta_uds_test NODE
+    SOURCES uds_test.cc
+    LIBS vedam
+)

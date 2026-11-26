@@ -14,14 +14,17 @@ import sys
 SOURCES = (".c", ".cc", ".h")
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
 PREFIX = re.compile(r"\b(va|via|vta|VA|VIA|VTA)_")
+STDARG = re.compile(r"\bva_(?:list|start|end|arg|copy)\b")
 OPS_CALL = re.compile(r"ops->call")
-PROTOBUF = re.compile(r"^vedam/.*\.pb\.h$")
+PROTOBUF = re.compile(r"^api/vti/vedam/.*\.pb\.h$")
 
 # Folder -> include prefixes it may use. A path ending in / allows the whole folder.
 ALLOWED = {
     "src/platform": ["platform/"],
-    "src/ds": ["ds/", "platform/", "vi/types.h"],
-    "src/util": ["util/", "platform/", "vi/types.h"],
+    "src/ds": ["ds/", "platform/", "api/vi/types.h"],
+    "src/events": ["events/", "ds/", "platform/", "api/vi/types.h"],
+    "src/bus": ["bus/", "ds/", "platform/", "api/vi/types.h"],
+    "src/util": ["util/", "events/", "platform/", "api/vi/types.h"],
     "src/lock": [
         "lock/",
         "ds/",
@@ -35,15 +38,16 @@ ALLOWED = {
         "lib/",
         "util/",
         "platform/",
-        "vi/types.h",
-        "vi/class/",
+        "api/vi/types.h",
+        "api/vi/class/",
         "vii/types.h",
         "core/node.h",
     ],
     "src/via": ["vii/", "lib/", "lock/store.h", "util/", "platform/", "core/node.h"],
-    "src/va": ["vi/class/", "vii/"],
+    "src/va": ["api/vi/class/", "vii/", "util/log.h", "util/trace.h", "core/node.h"],
     "src/vta": [
         "vti/",
+        "api/vti/",
         "vii/",
         "lock/store.h",
         "ds/",
@@ -51,12 +55,21 @@ ALLOWED = {
         "platform/",
         "core/node.h",
     ],
-    "include/lib": ["vi/types.h", "vii/types.h"],
-    "include/vii": ["vi/", "vii/"],
+    "src/core": [],
+    "include/lib": ["api/vi/types.h", "vii/types.h"],
+    "include/vii": ["api/vi/", "vii/"],
 }
 
 NO_VTI = ("src/va", "src/lock", "src/lib", "include/lib")
 CALL_OWNERS = ("include/core/node.h", "src/vta/vta.c")
+
+
+def has_layer_prefix(line: str) -> bool:
+    """Return True when @p line names the va, via, or vta layer.
+
+    va_list, va_start, va_end, va_arg, and va_copy are C standard names.
+    """
+    return PREFIX.search(STDARG.sub("", line)) is not None
 
 
 def is_generated_pb(path: pathlib.Path) -> bool:
@@ -76,10 +89,16 @@ WWLOCK_HEADERS = ("wwlock.h", "wwlock_futex.h")
 
 def include_allowed(folder: str, header: str, path: pathlib.Path) -> bool:
     """Return True when @p header may appear in a file of @p folder."""
+    if folder == "src/core":
+        return True
     if folder == "src/lock" and header in WWLOCK_HEADERS:
         return True
     if "/" not in header:
-        return (path.parent / header).is_file()
+        if (path.parent / header).is_file():
+            return True
+        if folder == "src/vta" and (path.parent.parent / header).is_file():
+            return True
+        return False
     if folder == "src/vta" and PROTOBUF.match(header):
         return True
     for allowed in ALLOWED[folder]:
@@ -98,9 +117,9 @@ def check_file(root: pathlib.Path, path: pathlib.Path) -> list[str]:
             header = match.group(1)
             if folder is not None and not include_allowed(folder, header, path):
                 out.append(f"{rel}:{no}: {folder} may not include \"{header}\"")
-            if header.startswith("vti/") and rel.startswith(NO_VTI):
+            if (header.startswith("vti/") or header.startswith("api/vti/")) and rel.startswith(NO_VTI):
                 out.append(f"{rel}:{no}: includes a vti/ header")
-        if rel.startswith("include/") and PREFIX.search(line):
+        if rel.startswith("include/") and has_layer_prefix(line):
             out.append(f"{rel}:{no}: an include/ name uses a va_, via_, or vta_ prefix")
         if OPS_CALL.search(line) and rel not in CALL_OWNERS:
             out.append(f"{rel}:{no}: only vedam_node_call and vti_call reach ops->call")

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -21,14 +22,24 @@ from infra.context import build_context  # noqa: E402
 from infra.render import make_env, render_tree, write_file  # noqa: E402
 from infra.schema import SchemaError  # noqa: E402
 
-PROTOC_OUT = pathlib.Path("include/vti")
+PROTOC_OUT = pathlib.Path("include/api/vti")
+PB_INCLUDE = re.compile(rb'#include "(vedam/[^"]+\.pb\.h)"')
+
+
+def rewrite_protobuf_includes(out: pathlib.Path) -> None:
+    """Point protoc's vedam/ includes at include/, the only compile search path."""
+    for path in sorted(p for p in out.rglob("*") if p.is_file() and p.suffix in {".h", ".cc"}):
+        raw = path.read_bytes()
+        new = PB_INCLUDE.sub(lambda m: b'#include "api/vti/' + m.group(1) + b'"', raw)
+        if new != raw:
+            path.write_bytes(new)
 
 
 def run_protoc(proto_root: pathlib.Path, files: list[str], out: pathlib.Path, grpc: bool) -> None:
     """Compile @p files under @p proto_root into @p out, with gRPC stubs when asked."""
     protoc = shutil.which("protoc")
     if not protoc:
-        raise SystemExit("protoc is required to emit include/vti")
+        raise SystemExit("protoc is required to emit include/api/vti")
     cmd = [protoc, f"--cpp_out={out}", f"-I{proto_root}"]
     if grpc:
         plugin = shutil.which("grpc_cpp_plugin")
@@ -61,6 +72,7 @@ def check(root: pathlib.Path, tree: dict[str, str], grpc: bool) -> int:
                 write_file(tmp_root / rel, text)
         out = tmp_root / "out"
         run_protoc(tmp_root / "proto", proto_inputs(tree), out, grpc)
+        rewrite_protobuf_includes(out)
         for made in sorted(p for p in out.rglob("*") if p.is_file()):
             rel = PROTOC_OUT / made.relative_to(out)
             path = root / rel
@@ -90,6 +102,7 @@ def main() -> int:
     for rel, text in tree.items():
         write_file(root / rel, text)
     run_protoc(root / "proto", proto_inputs(tree), root / PROTOC_OUT, args.grpc)
+    rewrite_protobuf_includes(root / PROTOC_OUT)
     return 0
 
 

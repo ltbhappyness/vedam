@@ -10,7 +10,7 @@
 #ifndef VII_CLASS_STORAGE_H
 #define VII_CLASS_STORAGE_H
 
-#include "vi/class/storage.h"
+#include "api/vi/class/storage.h"
 #include "vii/types.h"
 
 #ifdef __cplusplus

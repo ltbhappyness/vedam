@@ -10,16 +10,22 @@ extern "C" {
 #include "ds/index.h"
 #include "ds/list.h"
 #include "ds/queue.h"
+#include "ds/ring.h"
 #include "ds/singleton.h"
 #include "ds/stack.h"
 }
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <thread>
+#include <vector>
 
-namespace {
+namespace
+{
 
 constexpr int kScale = 256;
 
@@ -195,6 +201,176 @@ TEST(DsHashKv, ReplaceDeleteAndScale)
         EXPECT_EQ(got, &values[i]);
     }
     vds_hashkv_destroy(store);
+}
+
+TEST(DsRing, EmptyPop)
+{
+    vds_ring_t *ring = nullptr;
+    uint32_t slot = 0;
+
+    ASSERT_EQ(vds_ring_create(4, sizeof(slot), &ring), V_STATUS_SUCCESS);
+    EXPECT_EQ(vds_ring_count(ring), 0u);
+    EXPECT_EQ(vds_ring_slots(ring), 4u);
+    EXPECT_EQ(vds_ring_pop(ring, &slot), V_STATUS_ITEM_NOT_FOUND);
+    vds_ring_destroy(ring);
+    vds_ring_destroy(nullptr);
+}
+
+TEST(DsRing, NegativeArguments)
+{
+    vds_ring_t *ring = nullptr;
+    uint32_t slot = 1;
+
+    EXPECT_EQ(vds_ring_create(4, sizeof(slot), nullptr), V_STATUS_INVALID_PARAMETER);
+    EXPECT_EQ(vds_ring_create(0, sizeof(slot), &ring), V_STATUS_INVALID_PARAMETER);
+    EXPECT_EQ(vds_ring_create(3, sizeof(slot), &ring), V_STATUS_INVALID_PARAMETER);
+    EXPECT_EQ(vds_ring_create(4, 0, &ring), V_STATUS_INVALID_PARAMETER);
+    EXPECT_EQ(ring, nullptr);
+    ASSERT_EQ(vds_ring_create(4, sizeof(slot), &ring), V_STATUS_SUCCESS);
+    EXPECT_EQ(vds_ring_push(nullptr, &slot), V_STATUS_INVALID_PARAMETER);
+    EXPECT_EQ(vds_ring_push(ring, nullptr), V_STATUS_INVALID_PARAMETER);
+    EXPECT_EQ(vds_ring_pop(ring, nullptr), V_STATUS_INVALID_PARAMETER);
+    vds_ring_destroy(ring);
+}
+
+TEST(DsRing, BasicFill)
+{
+    vds_ring_t *ring = nullptr;
+    uint32_t slot = 0;
+    uint32_t i;
+
+    ASSERT_EQ(vds_ring_create(8, sizeof(slot), &ring), V_STATUS_SUCCESS);
+    for (i = 0; i < 8; i++) {
+        slot = i;
+        ASSERT_EQ(vds_ring_push(ring, &slot), V_STATUS_SUCCESS);
+    }
+    EXPECT_EQ(vds_ring_count(ring), 8u);
+    slot = 99;
+    EXPECT_EQ(vds_ring_push(ring, &slot), V_STATUS_BUFFER_FULL);
+    EXPECT_EQ(vds_ring_count(ring), 8u);
+    for (i = 0; i < 8; i++) {
+        ASSERT_EQ(vds_ring_pop(ring, &slot), V_STATUS_SUCCESS);
+        EXPECT_EQ(slot, i);
+    }
+    EXPECT_EQ(vds_ring_pop(ring, &slot), V_STATUS_ITEM_NOT_FOUND);
+    vds_ring_destroy(ring);
+}
+
+TEST(DsRing, CornerWrap)
+{
+    vds_ring_t *ring = nullptr;
+    uint32_t slot = 0;
+    uint32_t i;
+
+    ASSERT_EQ(vds_ring_create(4, sizeof(slot), &ring), V_STATUS_SUCCESS);
+    for (i = 1; i <= 4; i++) {
+        slot = i;
+        ASSERT_EQ(vds_ring_push(ring, &slot), V_STATUS_SUCCESS);
+    }
+    EXPECT_EQ(vds_ring_push(ring, &slot), V_STATUS_BUFFER_FULL);
+    for (i = 1; i <= 4; i++) {
+        ASSERT_EQ(vds_ring_pop(ring, &slot), V_STATUS_SUCCESS);
+        EXPECT_EQ(slot, i);
+    }
+    for (i = 5; i <= 8; i++) {
+        slot = i;
+        ASSERT_EQ(vds_ring_push(ring, &slot), V_STATUS_SUCCESS);
+    }
+    for (i = 5; i <= 8; i++) {
+        ASSERT_EQ(vds_ring_pop(ring, &slot), V_STATUS_SUCCESS);
+        EXPECT_EQ(slot, i);
+    }
+    vds_ring_destroy(ring);
+}
+
+TEST(DsRing, BoundsProductOverflow)
+{
+    vds_ring_t *ring = nullptr;
+
+    EXPECT_EQ(vds_ring_create(65536u, 65536u, &ring), V_STATUS_INVALID_PARAMETER);
+    EXPECT_EQ(ring, nullptr);
+}
+
+TEST(DsRing, ScaleProducerConsumer)
+{
+    vds_ring_t *ring = nullptr;
+    std::atomic<int> bad{0};
+    constexpr uint32_t kCount = 400;
+
+    ASSERT_EQ(vds_ring_create(128, sizeof(uint32_t), &ring), V_STATUS_SUCCESS);
+    std::thread producer([&]() {
+        uint32_t i;
+        for (i = 0; i < kCount; i++) {
+            uint32_t value = i;
+            v_status_t st;
+            do {
+                st = vds_ring_push(ring, &value);
+            } while (st == V_STATUS_BUFFER_FULL || st == V_STATUS_TRY_AGAIN);
+            if (st != V_STATUS_SUCCESS) {
+                bad.store(1);
+            }
+        }
+    });
+    std::thread consumer([&]() {
+        uint32_t n = 0;
+        while (n < kCount) {
+            uint32_t value = 0;
+            v_status_t st = vds_ring_pop(ring, &value);
+            if (st == V_STATUS_ITEM_NOT_FOUND || st == V_STATUS_TRY_AGAIN) {
+                continue;
+            }
+            if (st != V_STATUS_SUCCESS || value != n) {
+                bad.store(1);
+                break;
+            }
+            n++;
+        }
+    });
+    producer.join();
+    consumer.join();
+    EXPECT_EQ(bad.load(), 0);
+    EXPECT_EQ(vds_ring_count(ring), 0u);
+    vds_ring_destroy(ring);
+}
+
+TEST(DsRing, SecondPushTryAgain)
+{
+    bool saw = false;
+    int attempt;
+
+    for (attempt = 0; attempt < 40 && !saw; attempt++) {
+        constexpr uint32_t kBytes = 1u << 20;
+        vds_ring_t *ring = nullptr;
+        std::atomic<int> go{0};
+        std::atomic<int> ready{0};
+        v_status_t st[2] = {V_STATUS_FAILURE, V_STATUS_FAILURE};
+        std::thread workers[2];
+        int idx;
+
+        ASSERT_EQ(vds_ring_create(1, kBytes, &ring), V_STATUS_SUCCESS);
+        for (idx = 0; idx < 2; idx++) {
+            workers[idx] = std::thread([&, idx]() {
+                std::vector<uint8_t> buf(kBytes, static_cast<uint8_t>(idx));
+                ready.fetch_add(1);
+                while (go.load() == 0) {
+                }
+                st[idx] = vds_ring_push(ring, buf.data());
+            });
+        }
+        while (ready.load() < 2) {
+        }
+        go.store(1);
+        workers[0].join();
+        workers[1].join();
+        if (st[0] == V_STATUS_SUCCESS && st[1] == V_STATUS_SUCCESS) {
+            ADD_FAILURE() << "both pushes stored a record";
+        }
+        if (st[0] == V_STATUS_TRY_AGAIN || st[1] == V_STATUS_TRY_AGAIN) {
+            saw = true;
+        }
+        vds_ring_destroy(ring);
+    }
+    EXPECT_TRUE(saw);
 }
 
 } /* namespace */

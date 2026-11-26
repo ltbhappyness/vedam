@@ -49,6 +49,12 @@ status:
   - name: OBJECT_IN_USE
     value: -15
     comment: Delete or set cannot proceed while another call holds the object.
+  - name: TRY_AGAIN
+    value: -16
+    comment: The caller may retry or stop.
+  - name: BUFFER_FULL
+    value: -17
+    comment: The ring has no free record.
   - name: INVALID_ATTR_VALUE_0
     value: -100
     comment: An attribute value is not valid. Add the zero-based index of that attribute in the list to this code.
@@ -108,6 +114,8 @@ proto_status:
   - UNKNOWN_ATTRIBUTE
   - ATTR_NOT_SUPPORTED
   - INVALID_ATTR_ID
+  - TRY_AGAIN
+  - BUFFER_FULL
 
 # The closed set of value shapes. Every attribute type resolves to one kind.
 kinds:

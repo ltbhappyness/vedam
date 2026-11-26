@@ -1,4 +1,4 @@
-# Class E product. emcc is required. The host archives and vedamd are not built here.
+# Profile E product. emcc is required. The host archives and vedamd are not built here.
 # VEDAM_EMCC is a path passed on the cmake command line. Otherwise emcc is taken from PATH.
 
 if(VEDAM_EMCC)
@@ -11,7 +11,7 @@ if(NOT vedam_emcc OR NOT EXISTS "${vedam_emcc}")
     message(FATAL_ERROR "emcc was not found")
 endif()
 
-foreach(mod vedam_platform vedam_ds vedam_util vedam_lock vedam_lib vedam_via vedam_va vedam_vta vedam_core)
+foreach(mod vedam_platform vedam_ds vedam_util vedam_lock vedam_events vedam_lib vedam_via vedam_va vedam_vta vedam_core)
     set_target_properties(${mod} PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endforeach()
 if(TARGET wwlock)
@@ -50,17 +50,12 @@ set(vedam_wasm_c
     ${CMAKE_SOURCE_DIR}/src/va/contract.c
     ${CMAKE_SOURCE_DIR}/src/va/plugin.c
     ${CMAKE_SOURCE_DIR}/src/vta/vta.c
+    ${CMAKE_SOURCE_DIR}/src/vta/link.c
     ${CMAKE_SOURCE_DIR}/src/vta/class_uuid.c
     ${CMAKE_SOURCE_DIR}/src/vta/inproc/ops.c
+    ${CMAKE_SOURCE_DIR}/src/vta/uds/ops.c
     ${CMAKE_SOURCE_DIR}/src/core/core.c
 )
-
-if(VEDAM_ENABLE_MQ)
-    list(APPEND vedam_wasm_c
-        ${CMAKE_SOURCE_DIR}/src/platform/posix/mq.c
-        ${CMAKE_SOURCE_DIR}/src/vta/mq/ops.c
-    )
-endif()
 if(VEDAM_ENABLE_GRPC OR VEDAM_ENABLE_GRPC_UDS)
     list(APPEND vedam_wasm_c ${CMAKE_SOURCE_DIR}/src/vta/grpc/http.cc)
 endif()
@@ -88,6 +83,8 @@ set(vedam_wasm_flags
     -O2
     -DVEDAM_OS_LINUX
     -I ${CMAKE_SOURCE_DIR}/include
+    -I ${CMAKE_SOURCE_DIR}/src
+    -I ${CMAKE_SOURCE_DIR}/src/vta
     -include ${VEDAM_CONFIG_HEADER}
     -sEXPORTED_FUNCTIONS=_vedam_init
     --no-entry

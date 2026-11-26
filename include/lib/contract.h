@@ -8,7 +8,7 @@
 #ifndef VLIB_CONTRACT_H
 #define VLIB_CONTRACT_H
 
-#include "vi/types.h"
+#include "api/vi/types.h"
 
 /**
  * @brief Bring up a contract object from an internal attribute list.

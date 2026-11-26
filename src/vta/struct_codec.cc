@@ -13,7 +13,7 @@
 #include <google/protobuf/arena.h>
 
 #include "platform/memory.h"
-#include "vedam/system/v1/system.pb.h"
+#include "api/vti/vedam/system/v1/system.pb.h"
 #include "vii/class/system.h"
 
 static_assert(VTI_CODEC_VALUE_MAX == 256,

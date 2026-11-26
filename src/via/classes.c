@@ -110,7 +110,7 @@ static const struct vii_attr_meta storage_attrs[] = {
 
 static const vuint8_t storage_attr_by_id[] = {0, 1, 2};
 
-static const vint32_t vi_system_node_class_t_values[] = {0, 1, 2, 3, 4, 5};
+static const vint32_t vi_system_node_profile_t_values[] = {0, 1, 2, 3, 4, 5};
 
 static const struct vii_attr_meta system_attrs[] = {
     {
@@ -119,7 +119,7 @@ static const struct vii_attr_meta system_attrs[] = {
         .kind = VII_T_S32,
         .is_public = 1,
         .value_count = 6,
-        .values = vi_system_node_class_t_values,
+        .values = vi_system_node_profile_t_values,
     },
     {
         .id = 2,
