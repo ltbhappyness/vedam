@@ -18,13 +18,7 @@
 #include <stdio.h>
 #include <time.h>
 
-enum {
-    VLOG_SITES = 16,
-    VLOG_BURST = 5,
-    VLOG_DEPTH = 64,
-    VLOG_GAP_US = 1000,
-    VLOG_MSG = 1024
-};
+enum { VLOG_SITES = 16, VLOG_BURST = 5, VLOG_DEPTH = 64, VLOG_GAP_US = 1000, VLOG_MSG = 1024 };
 
 struct vlog_site {
     const char *func;
@@ -183,8 +177,8 @@ static int vlog_suppress(struct vlog *log, const char *func, vuint32_t line, vui
                 if ((uint32_t)(cur >> 32) != sec) {
                     neu = site_pack(sec, 1);
                     if (atomic_compare_exchange_strong_explicit(&log->site[i].state, &cur, neu,
-                                                               memory_order_acq_rel,
-                                                               memory_order_acquire)) {
+                                                                memory_order_acq_rel,
+                                                                memory_order_acquire)) {
                         return 0;
                     }
                     continue;
@@ -192,8 +186,8 @@ static int vlog_suppress(struct vlog *log, const char *func, vuint32_t line, vui
                 count = (uint32_t)cur;
                 neu = site_pack(sec, count + 1u);
                 if (atomic_compare_exchange_strong_explicit(&log->site[i].state, &cur, neu,
-                                                           memory_order_acq_rel,
-                                                           memory_order_acquire)) {
+                                                            memory_order_acq_rel,
+                                                            memory_order_acquire)) {
                     return count + 1u > VLOG_BURST;
                 }
             }
@@ -203,7 +197,7 @@ static int vlog_suppress(struct vlog *log, const char *func, vuint32_t line, vui
         }
         cur = 0;
         if (!atomic_compare_exchange_strong_explicit(&log->site[free_i].state, &cur, 1ull << 63,
-                                                    memory_order_acq_rel, memory_order_acquire)) {
+                                                     memory_order_acq_rel, memory_order_acquire)) {
             continue;
         }
         log->site[free_i].func = func;
@@ -268,7 +262,12 @@ v_status_t vlog_open(vuint32_t threshold, vlog_t **out)
     cfg.queue_depth = VLOG_DEPTH;
     cfg.msg_size = sizeof(struct vlog_rec);
     cfg.id_cap = VLOG_ID_COUNT;
+#if VEDAM_NODE_PROFILE_E
+    /* One thread. The wake is a flag, so the log does not start a waiter. */
+    cfg.wake = VEVENT_WAKE_CALLER;
+#else
     cfg.wake = VEVENT_WAKE_THREAD;
+#endif
     cfg.wake_gap_us = VLOG_GAP_US;
     st = vevent_open(&cfg, &log->ev);
     if (st != V_STATUS_SUCCESS) {

@@ -28,6 +28,7 @@ set(vedam_wasm_c
     ${CMAKE_SOURCE_DIR}/src/ds/list/list.c
     ${CMAKE_SOURCE_DIR}/src/ds/stack/stack.c
     ${CMAKE_SOURCE_DIR}/src/ds/queue/queue.c
+    ${CMAKE_SOURCE_DIR}/src/ds/ring.c
     ${CMAKE_SOURCE_DIR}/src/ds/hash/hash.c
     ${CMAKE_SOURCE_DIR}/src/ds/kv/singleton.c
     ${CMAKE_SOURCE_DIR}/src/ds/kv/index.c
@@ -41,6 +42,8 @@ set(vedam_wasm_c
     ${CMAKE_SOURCE_DIR}/src/lib/contract.c
     ${CMAKE_SOURCE_DIR}/src/lib/plugin.c
     ${CMAKE_SOURCE_DIR}/src/platform/wasm/thread.c
+    ${CMAKE_SOURCE_DIR}/src/platform/wasm/wait.c
+    ${CMAKE_SOURCE_DIR}/src/events/events.c
     ${CMAKE_SOURCE_DIR}/src/via/classes.c
     ${CMAKE_SOURCE_DIR}/src/via/dispatch.c
     ${CMAKE_SOURCE_DIR}/src/via/meta.c

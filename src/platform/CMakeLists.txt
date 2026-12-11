@@ -6,6 +6,7 @@ set(vedam_platform_sources
     posix/env.c
     posix/process.c
     posix/futex.c
+    posix/wait.c
 )
 
 vedam_module(vedam_platform ${vedam_platform_sources})

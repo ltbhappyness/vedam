@@ -18,6 +18,7 @@
  * - thread  — create / join
  * - sleep   — idle wait
  * - futex   — sleep and wake on one word
+ * - wait    — wake flag, repeating timer, and the wait on their descriptor
  * - env     — getenv
  * - process — daemonize
  *
@@ -32,5 +33,6 @@
 #include "platform/sleep.h"
 #include "platform/string.h"
 #include "platform/thread.h"
+#include "platform/wait.h"
 
 #endif

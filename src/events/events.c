@@ -5,23 +5,17 @@
  * A changed copy of Vedam is not called Vedam.
  * An application that only calls Vedam keeps its own license. See LICENSE.
  */
-#define _GNU_SOURCE
-
 #include "events/events.h"
 
 #include "ds/list.h"
 #include "ds/ring.h"
 #include "platform/memory.h"
 #include "platform/thread.h"
+#include "platform/wait.h"
 
-#include <errno.h>
-#include <poll.h>
 #include <stdatomic.h>
 #include <stdint.h>
-#include <sys/eventfd.h>
-#include <sys/timerfd.h>
 #include <time.h>
-#include <unistd.h>
 
 enum { VEVENT_HDR = 8 };
 
@@ -44,8 +38,8 @@ struct vevent {
     vuint32_t gen;
     int walking;
     int fd;
-    int wake_fd;
-    int timer_fd;
+    struct vplatform_wake *wake;
+    struct vplatform_timer *timer;
     _Atomic int stop;
     _Atomic int dispatching;
     _Atomic int wake_pending;
@@ -155,52 +149,6 @@ static vuint64_t mono_ns(void)
 }
 
 /**
- * @brief Write one eventfd count.
- *
- * @param[in] fd Descriptor, or -1.
- */
-static void wake_write_fd(int fd)
-{
-    uint64_t one;
-
-    if (fd < 0) {
-        return;
-    }
-    one = 1;
-    if (write(fd, &one, sizeof(one)) < 0 && errno == EINTR) {
-        (void)write(fd, &one, sizeof(one));
-    }
-}
-
-/**
- * @brief Drain a non-blocking wake descriptor.
- *
- * @param[in] fd Descriptor, or -1.
- */
-static void wake_clear(int fd)
-{
-    uint64_t count;
-
-    if (fd < 0) {
-        return;
-    }
-    for (;;) {
-        ssize_t n;
-
-        n = read(fd, &count, sizeof(count));
-        if (n < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-            return;
-        }
-        if (n == 0) {
-            return;
-        }
-    }
-}
-
-/**
  * @brief Send one wake, or share a wake already sent inside the gap.
  *
  * A pending wake is enough while it is still unread. The gap skips another
@@ -214,7 +162,7 @@ static void note_wake(struct vevent *ev)
     vuint64_t last;
     int pending;
 
-    if (ev->wake_fd < 0) {
+    if (ev->wake == NULL) {
         return;
     }
     now = mono_ns();
@@ -226,7 +174,7 @@ static void note_wake(struct vevent *ev)
     }
     atomic_store_explicit(&ev->last_wake_ns, now, memory_order_relaxed);
     atomic_store_explicit(&ev->wake_pending, 1, memory_order_release);
-    wake_write_fd(ev->wake_fd);
+    vplatform_wake_signal(ev->wake);
 }
 
 /**
@@ -236,10 +184,10 @@ static void note_wake(struct vevent *ev)
  */
 static void wake_after(struct vevent *ev)
 {
-    if (ev->wake_fd < 0 || vds_ring_count(ev->ring) != 0) {
+    if (ev->wake == NULL || vds_ring_count(ev->ring) != 0) {
         return;
     }
-    wake_clear(ev->wake_fd);
+    vplatform_wake_clear(ev->wake);
     atomic_store_explicit(&ev->wake_pending, 0, memory_order_release);
     if (vds_ring_count(ev->ring) != 0) {
         note_wake(ev);
@@ -247,48 +195,17 @@ static void wake_after(struct vevent *ev)
 }
 
 /**
- * @brief Close the eventfd and the timerfd.
+ * @brief Close the wake and the timer.
  *
  * @param[in,out] ev Queue.
  */
 static void wake_close(struct vevent *ev)
 {
-    if (ev->wake_fd >= 0) {
-        close(ev->wake_fd);
-    }
-    ev->wake_fd = -1;
-    if (ev->timer_fd >= 0) {
-        close(ev->timer_fd);
-    }
-    ev->timer_fd = -1;
+    vplatform_wake_close(ev->wake);
+    ev->wake = NULL;
+    vplatform_timer_close(ev->timer);
+    ev->timer = NULL;
     ev->fd = -1;
-}
-
-/**
- * @brief Arm a monotonic timerfd for @p timer_us.
- *
- * The timer does not start a thread and does not raise a signal.
- *
- * @param[in] timer_us Period in microseconds.
- * @return The descriptor, or -1.
- */
-static int timer_open(vuint32_t timer_us)
-{
-    struct itimerspec spec;
-    int fd;
-
-    fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
-    if (fd < 0) {
-        return -1;
-    }
-    spec.it_interval.tv_sec = (time_t)(timer_us / 1000000u);
-    spec.it_interval.tv_nsec = (long)(timer_us % 1000000u) * 1000L;
-    spec.it_value = spec.it_interval;
-    if (timerfd_settime(fd, 0, &spec, NULL) != 0) {
-        close(fd);
-        return -1;
-    }
-    return fd;
 }
 
 /**
@@ -361,7 +278,7 @@ static void open_fail(struct vevent *ev)
 {
     if (ev->has_thread) {
         atomic_store_explicit(&ev->stop, 1, memory_order_release);
-        wake_write_fd(ev->wake_fd);
+        vplatform_wake_signal(ev->wake);
         (void)vplatform_thread_join(&ev->thread);
         ev->has_thread = 0;
     }
@@ -525,20 +442,20 @@ static void *thread_main(void *arg)
 
     ev = (struct vevent *)arg;
     while (atomic_load_explicit(&ev->stop, memory_order_acquire) == 0) {
-        struct pollfd pfd;
-        int pr;
+        int wr;
 
-        pfd.fd = ev->wake_fd;
-        pfd.events = POLLIN;
-        pr = poll(&pfd, 1, -1);
+        wr = vplatform_wait(vplatform_wake_fd(ev->wake), -1);
         if (atomic_load_explicit(&ev->stop, memory_order_acquire) != 0) {
             break;
         }
-        if (pr < 0) {
-            if (errno == EINTR) {
+        if (wr < 0) {
+            if (wr == -1) {
                 continue;
             }
             break;
+        }
+        if (wr == 0) {
+            continue;
         }
         (void)vevent_dispatch(ev);
     }
@@ -559,7 +476,6 @@ v_status_t vevent_open(const vevent_cfg_t *cfg, vevent_t **out)
     struct vevent *ev;
     v_status_t st;
     vuint64_t bytes;
-    int fd;
 
     if (out == NULL || cfg == NULL) {
         vevent_err(__func__, __LINE__, "event open arguments");
@@ -591,8 +507,6 @@ v_status_t vevent_open(const vevent_cfg_t *cfg, vevent_t **out)
         return V_STATUS_NO_MEMORY;
     }
     ev->fd = -1;
-    ev->wake_fd = -1;
-    ev->timer_fd = -1;
     ev->slot_bytes = VEVENT_HDR + cfg->msg_size;
     vds_list_init(&ev->deferred);
 
@@ -624,25 +538,22 @@ v_status_t vevent_open(const vevent_cfg_t *cfg, vevent_t **out)
     }
 
     if (cfg->wake == VEVENT_WAKE_CALLER || cfg->wake == VEVENT_WAKE_THREAD) {
-        fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-        if (fd < 0) {
+        if (vplatform_wake_open(&ev->wake) != 0) {
             vevent_err(__func__, __LINE__, "event fd");
             open_fail(ev);
             return V_STATUS_NOT_SUPPORTED;
         }
-        ev->wake_fd = fd;
         if (cfg->wake == VEVENT_WAKE_CALLER) {
-            ev->fd = fd;
+            ev->fd = vplatform_wake_fd(ev->wake);
         }
     }
     if (cfg->wake == VEVENT_WAKE_TIMER) {
-        ev->timer_fd = timer_open(cfg->timer_us);
-        if (ev->timer_fd < 0) {
+        if (vplatform_timer_open(cfg->timer_us, &ev->timer) != 0) {
             vevent_err(__func__, __LINE__, "event timer");
             open_fail(ev);
             return V_STATUS_NOT_SUPPORTED;
         }
-        ev->fd = ev->timer_fd;
+        ev->fd = vplatform_timer_fd(ev->timer);
     }
     if (cfg->wake == VEVENT_WAKE_THREAD) {
         if (vplatform_thread_create(&ev->thread, thread_main, ev) != 0) {
@@ -670,7 +581,7 @@ v_status_t vevent_close(vevent_t *ev)
     }
     if (ev->has_thread) {
         atomic_store_explicit(&ev->stop, 1, memory_order_release);
-        wake_write_fd(ev->wake_fd);
+        vplatform_wake_signal(ev->wake);
         (void)vplatform_thread_join(&ev->thread);
         ev->has_thread = 0;
     }
@@ -888,7 +799,6 @@ v_status_t vevent_dispatch(vevent_t *ev)
  */
 v_status_t vevent_wait(vevent_t *ev, vuint32_t timeout_us)
 {
-    struct pollfd pfd;
     int ms;
     int pr;
 
@@ -911,13 +821,11 @@ v_status_t vevent_wait(vevent_t *ev, vuint32_t timeout_us)
     } else {
         ms = (int)((timeout_us + 999u) / 1000u);
     }
-    pfd.fd = ev->fd;
-    pfd.events = POLLIN;
-    pr = poll(&pfd, 1, ms);
+    pr = vplatform_wait(ev->fd, ms);
+    if (pr == -1) {
+        return V_STATUS_TRY_AGAIN;
+    }
     if (pr < 0) {
-        if (errno == EINTR) {
-            return V_STATUS_TRY_AGAIN;
-        }
         vevent_err(__func__, __LINE__, "event wait");
         return V_STATUS_FAILURE;
     }
@@ -928,7 +836,7 @@ v_status_t vevent_wait(vevent_t *ev, vuint32_t timeout_us)
 }
 
 /**
- * @brief Return the caller's eventfd, the timerfd, or a status.
+ * @brief Return the caller's wake or timer descriptor, or a status.
  *
  * @param[in] ev Queue, or NULL.
  * @return A descriptor, -1, or V_STATUS_INVALID_PARAMETER.
