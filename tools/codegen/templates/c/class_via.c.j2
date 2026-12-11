@@ -1,0 +1,105 @@
+{{ generated_c }}
+#include "lib/{{ cls.name }}.h"
+#include "vii/class.h"
+#include "vii/class/{{ cls.name }}.h"
+{% for e in cls.attr_enums %}
+
+static const vint32_t {{ e.name }}_values[] = {{ "{" }}{{ e["values"] | map(attribute="value") | join(", ") }}};
+{% endfor %}
+
+static const struct vii_attr_meta {{ cls.name }}_attrs[] = {
+{% for a in cls.attrs %}
+    {
+        .id = {{ a.id }},
+        .flags = {{ a.flags_c }},
+        .kind = {{ a.kind.c_ident }},
+        .is_public = {{ 1 if a.is_public else 0 }},
+{% if a.range %}
+        .has_range = 1,
+{% endif %}
+{% if a.typedef.form == "struct" %}
+        .struct_index = {{ a.struct_index }},
+{% endif %}
+{% if a.is_list %}
+        .elem_kind = {{ a.elem_kind.c_ident }},
+{% endif %}
+{% if a.typedef.form == "struct" %}
+        .size = {{ a.size_expr }},
+{% endif %}
+{% if a.is_list %}
+        .elem_size = {{ a.elem_size_expr }},
+{% endif %}
+{% if a.max_len %}
+        .max_len = {{ a.max_len }},
+{% endif %}
+{% if a.is_list %}
+        .max_count = {{ a.max_count }},
+{% endif %}
+{% if a.enum_type %}
+        .value_count = {{ a.enum_type["values"] | length }},
+{% endif %}
+{% if a.range %}
+        .min = {{ a.range[0] }},
+        .max = {{ a.range[1] }},
+{% endif %}
+{% if a.enum_type %}
+        .values = {{ a.enum_type.name }}_values,
+{% endif %}
+    },
+{% endfor %}
+};
+
+static const vuint32_t {{ cls.name }}_attr_by_id[] = {{ "{" }}{{ cls.attr_by_id | join(", ") }}};
+
+static const struct vii_uuid_line {{ cls.name }}_uuids[] = {
+{% for line in cls.uuid_lines %}
+{% set bytes = line.c_array.split(', ') %}
+    {.uuid = {{ '{' }}{{ bytes[:14] | join(', ') }},
+              {{ bytes[14:] | join(', ') }}},
+     .major = {{ line.major }},
+     .minor = {{ line.minor }}},
+{% endfor %}
+};
+
+static const struct vii_service_desc {{ cls.name }}_services[] = {
+{% for pkg in cls.packages %}
+    {.name = "{{ pkg.full_service }}", .name_len = {{ pkg.full_service | length }}, .major = {{ pkg.major }}, .minor = {{ pkg.minor }}},
+{% endfor %}
+};
+{% set ns = namespace(latest=0) %}
+{% for line in cls.uuid_lines %}
+{% if line.major == cls.latest.major and line.minor == cls.latest.minor %}
+{% set ns.latest = loop.index0 %}
+{% endif %}
+{% endfor %}
+
+static const struct vii_contract {{ cls.name }}_contract = {
+    .attr_by_id = {{ cls.name }}_attr_by_id,
+    .attrs = {{ cls.name }}_attrs,
+    .attr_id_max = {{ cls.attr_id_max }},
+    .attr_count = {{ cls.attrs | length }},
+    .external_verbs = {{ cls.external_verbs_c }},
+    .singleton = {{ 1 if cls.singleton else 0 }},
+    .uuids = {{ cls.name }}_uuids,
+    .uuid_count = {{ cls.uuid_lines | length }},
+    .latest = &{{ cls.name }}_uuids[{{ ns.latest }}],
+    .services = {{ cls.name }}_services,
+    .service_count = {{ cls.packages | length }},
+};
+
+static const struct vii_class_ops {{ cls.name }}_ops = {
+    .init = vii_class_store_init,
+    .deinit = vii_class_store_deinit,
+    .verb =
+        {
+{% for v in cls.verbs %}
+            [{{ v.verb.c_ident }}] = vlib_{{ cls.name }}_{{ v.verb.name }},
+{% endfor %}
+        },
+};
+
+struct vii_class vii_{{ cls.name }}_class = {
+    .id = V_CLASS_{{ cls.ident }},
+    .contract = &{{ cls.name }}_contract,
+    .ops = &{{ cls.name }}_ops,
+};

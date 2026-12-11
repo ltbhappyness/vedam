@@ -53,6 +53,33 @@ static vuint32_t round_pow2(vuint32_t value)
 }
 
 /**
+ * @brief Return non-zero when @p key may be used. An empty key may be NULL.
+ *
+ * @param[in] key     Key bytes
+ * @param[in] key_len Key length
+ * @return Non-zero when the key is usable.
+ */
+static int accept_key(const void *key, vuint32_t key_len)
+{
+    return key_len == 0 || key != NULL;
+}
+
+/**
+ * @brief Hash @p key. The empty key always hashes to the same bucket.
+ *
+ * @param[in] key     Key bytes
+ * @param[in] key_len Key length
+ * @return Hash value.
+ */
+static vuint32_t key_hash(const void *key, vuint32_t key_len)
+{
+    if (key_len == 0) {
+        return 0;
+    }
+    return vds_hash_bytes(key, key_len);
+}
+
+/**
  * @brief Return non-zero when two hash keys are equal.
  * @param[in] node Argument node
  * @param[in] key Argument key
@@ -215,13 +242,13 @@ v_status_t vds_hash_set(vds_hash_t *table, const void *key, vuint32_t key_len, v
     vuint32_t hash;
     v_status_t rc;
 
-    if (table == NULL || key == NULL || key_len == 0 || value == NULL) {
+    if (table == NULL || !accept_key(key, key_len) || value == NULL) {
         return V_STATUS_INVALID_PARAMETER;
     }
-    if (sizeof(*node) + (size_t)key_len < (size_t)key_len) {
+    if (key_len > 0 && sizeof(*node) + (size_t)key_len < (size_t)key_len) {
         return V_STATUS_INVALID_PARAMETER;
     }
-    hash = vds_hash_bytes(key, key_len);
+    hash = key_hash(key, key_len);
     node = find_node(table, key, key_len, hash);
     if (node != NULL) {
         node->value = value;
@@ -240,7 +267,9 @@ v_status_t vds_hash_set(vds_hash_t *table, const void *key, vuint32_t key_len, v
     node->hash = hash;
     node->key_len = key_len;
     node->value = value;
-    vplatform_memcpy(node->key, key, key_len);
+    if (key_len > 0) {
+        vplatform_memcpy(node->key, key, key_len);
+    }
     vds_list_add(&node->link, &table->bucket[hash & (table->nbucket - 1)]);
     table->count++;
     return V_STATUS_SUCCESS;
@@ -259,10 +288,10 @@ v_status_t vds_hash_get(vds_hash_t *table, const void *key, vuint32_t key_len, v
 {
     struct vds_hash_node *node;
 
-    if (table == NULL || key == NULL || key_len == 0 || value == NULL) {
+    if (table == NULL || !accept_key(key, key_len) || value == NULL) {
         return V_STATUS_INVALID_PARAMETER;
     }
-    node = find_node(table, key, key_len, vds_hash_bytes(key, key_len));
+    node = find_node(table, key, key_len, key_hash(key, key_len));
     if (node == NULL) {
         return V_STATUS_ITEM_NOT_FOUND;
     }
@@ -282,10 +311,10 @@ v_status_t vds_hash_del(vds_hash_t *table, const void *key, vuint32_t key_len)
 {
     struct vds_hash_node *node;
 
-    if (table == NULL || key == NULL || key_len == 0) {
+    if (table == NULL || !accept_key(key, key_len)) {
         return V_STATUS_INVALID_PARAMETER;
     }
-    node = find_node(table, key, key_len, vds_hash_bytes(key, key_len));
+    node = find_node(table, key, key_len, key_hash(key, key_len));
     if (node == NULL) {
         return V_STATUS_ITEM_NOT_FOUND;
     }
@@ -299,20 +328,22 @@ struct vds_hash_node *vds_hash_node_make(const void *key, vuint32_t key_len, voi
 {
     struct vds_hash_node *node;
 
-    if (key == NULL || key_len == 0 || value == NULL) {
+    if (!accept_key(key, key_len) || value == NULL) {
         return NULL;
     }
-    if (sizeof(*node) + (size_t)key_len < (size_t)key_len) {
+    if (key_len > 0 && sizeof(*node) + (size_t)key_len < (size_t)key_len) {
         return NULL;
     }
     node = vplatform_calloc(1, sizeof(*node) + key_len);
     if (node == NULL) {
         return NULL;
     }
-    node->hash = vds_hash_bytes(key, key_len);
+    node->hash = key_hash(key, key_len);
     node->key_len = key_len;
     node->value = value;
-    vplatform_memcpy(node->key, key, key_len);
+    if (key_len > 0) {
+        vplatform_memcpy(node->key, key, key_len);
+    }
     return node;
 }
 
@@ -324,7 +355,7 @@ struct vds_hash_node *vds_hash_node_make(const void *key, vuint32_t key_len, voi
  */
 v_status_t vds_hash_insert(vds_hash_t *table, struct vds_hash_node *node)
 {
-    if (table == NULL || node == NULL || node->key_len == 0) {
+    if (table == NULL || node == NULL) {
         return V_STATUS_INVALID_PARAMETER;
     }
     if (table->count + 1 > table->nbucket) {

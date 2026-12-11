@@ -3,7 +3,6 @@ if(VEDAM_ENABLE_WWLOCK)
                      ${CMAKE_BINARY_DIR}/third_party/wwlock)
     vedam_module(vedam_lock
         lock.c
-        store.c
     )
     target_link_libraries(vedam_lock PUBLIC wwlock)
 else()

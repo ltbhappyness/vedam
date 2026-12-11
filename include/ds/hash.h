@@ -23,6 +23,9 @@ struct vds_hash_node {
 
 /**
  * @brief Hash table of caller-owned values. Keys are copied into each node.
+ *
+ * The empty key has key_len 0 and key may be NULL. It hashes to one fixed
+ * bucket and compares equal only to another empty key.
  */
 typedef struct vds_hash {
     struct vds_list *bucket;
@@ -59,8 +62,8 @@ void vds_hash_destroy(vds_hash_t *table);
  * @brief Store @p value under a copy of @p key. A previous value for the same key is replaced.
  *
  * @param[in,out] table Table object
- * @param[in]     key   Key bytes
- * @param[in]     key_len Key length
+ * @param[in]     key   Key bytes, or NULL when @p key_len is 0
+ * @param[in]     key_len Key length. Zero is the empty key.
  * @param[in]     value Caller-owned value. NULL is rejected.
  * @return V_STATUS_SUCCESS, V_STATUS_INVALID_PARAMETER, or V_STATUS_NO_MEMORY.
  */
@@ -70,10 +73,10 @@ v_status_t vds_hash_set(vds_hash_t *table, const void *key, vuint32_t key_len, v
  * @brief Look up @p key.
  *
  * @param[in]  table Table object
- * @param[in]  key   Key bytes
- * @param[in]  key_len Key length
+ * @param[in]  key   Key bytes, or NULL when @p key_len is 0
+ * @param[in]  key_len Key length. Zero is the empty key.
  * @param[out] value Receives the stored pointer
- * @return V_STATUS_SUCCESS or V_STATUS_ITEM_NOT_FOUND.
+ * @return V_STATUS_SUCCESS, V_STATUS_ITEM_NOT_FOUND, or V_STATUS_INVALID_PARAMETER.
  */
 v_status_t vds_hash_get(vds_hash_t *table, const void *key, vuint32_t key_len, void **value);
 
@@ -81,17 +84,17 @@ v_status_t vds_hash_get(vds_hash_t *table, const void *key, vuint32_t key_len, v
  * @brief Remove @p key. The value pointer is not freed.
  *
  * @param[in,out] table Table object
- * @param[in]     key   Key bytes
- * @param[in]     key_len Key length
- * @return V_STATUS_SUCCESS or V_STATUS_ITEM_NOT_FOUND.
+ * @param[in]     key   Key bytes, or NULL when @p key_len is 0
+ * @param[in]     key_len Key length. Zero is the empty key.
+ * @return V_STATUS_SUCCESS, V_STATUS_ITEM_NOT_FOUND, or V_STATUS_INVALID_PARAMETER.
  */
 v_status_t vds_hash_del(vds_hash_t *table, const void *key, vuint32_t key_len);
 
 /**
  * @brief Allocate a node that carries a copy of @p key. The caller frees it if it is not inserted.
  *
- * @param[in] key     Key bytes
- * @param[in] key_len Key length
+ * @param[in] key     Key bytes, or NULL when @p key_len is 0
+ * @param[in] key_len Key length. Zero is the empty key.
  * @param[in] value   Caller-owned value. NULL is rejected.
  * @return The node, or NULL when an argument is rejected or allocation fails.
  */

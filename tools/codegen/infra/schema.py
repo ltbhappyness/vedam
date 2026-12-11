@@ -77,6 +77,11 @@ def _check_types_file(types: dict, where: str) -> list[str]:
         seen = [row["name"] for row in types[key]]
         for name in sorted({n for n in seen if seen.count(n) > 1}):
             errors.append(f"{where}: $.{key}: {name} is listed twice")
+    flag_bits = len(types.get("attr_flags") or [])
+    if flag_bits > 32:
+        errors.append(
+            f"{where}: $.attr_flags: {flag_bits} flag bits do not fit in a 32-bit field"
+        )
     return errors
 
 

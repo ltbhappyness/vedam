@@ -11,7 +11,7 @@ AllowShortIfStatementsOnASingleLine: false
 AllowShortFunctionsOnASingleLine: None
 AllowShortLoopsOnASingleLine: false
 SpaceAfterCStyleCast: false
-ReflowComments: false
+ReflowComments: true
 SortIncludes: true
 AlignTrailingComments: false
 MaxEmptyLinesToKeep: 1

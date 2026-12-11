@@ -15,7 +15,12 @@
 #include "api/vi/class/system.h"
 #include "api/vi/vedam.h"
 #include "core/node.h"
-#include "lock/store.h"
+#include "vii/class/contract.h"
+#include "vii/class/identity.h"
+#include "vii/class/plugin.h"
+#include "vii/class/security.h"
+#include "vii/class/storage.h"
+#include "vii/dispatch.h"
 #include "vti/class_uuid.h"
 
 #include <stdio.h>
@@ -63,6 +68,25 @@ static v_status_t get_one(v_status_t (*fn)(vi_msg_t *), v_attr_id_t id, const vo
  * @param[in] fn Public verb
  * @return The call status.
  */
+static v_status_t internal_create(v_class_id_t id, vuint32_t major, vuint32_t minor,
+                                  const void *key, vuint32_t key_len)
+{
+    vi_msg_t vim;
+    vii_msg_t call;
+
+    memset(&vim, 0, sizeof(vim));
+    memset(&call, 0, sizeof(call));
+    vim.key = key;
+    vim.key_len = key_len;
+    call.class_id = id;
+    call.origin = V_ORIGIN_INTERNAL;
+    call.verb = V_VERB_CREATE;
+    call.major = major;
+    call.minor = minor;
+    call.msg = &vim;
+    return vii_dispatch(&call);
+}
+
 static v_status_t get_empty(v_status_t (*fn)(vi_msg_t *))
 {
     vi_msg_t vim;
@@ -146,74 +170,44 @@ static int test_gets(void)
     rc = get_one(vi_system_get, VI_SYSTEM_ATTR_NODE_PROFILE, NULL, 0, &st);
     CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
 
+    rc = internal_create(V_CLASS_IDENTITY, VII_IDENTITY_MAJOR, VII_IDENTITY_MINOR, k1,
+                         (vuint32_t)strlen(k1));
+    CHECK(rc == V_STATUS_SUCCESS);
+    rc = internal_create(V_CLASS_IDENTITY, VII_IDENTITY_MAJOR, VII_IDENTITY_MINOR, k2,
+                         (vuint32_t)strlen(k2));
+    CHECK(rc == V_STATUS_SUCCESS);
     rc = get_one(vi_identity_get, VI_IDENTITY_ATTR_KIND, k1, (vuint32_t)strlen(k1), &st);
     CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
     rc = get_one(vi_identity_get, VI_IDENTITY_ATTR_KIND, k2, (vuint32_t)strlen(k2), &st);
     CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
 
+    rc = internal_create(V_CLASS_STORAGE, VII_STORAGE_MAJOR, VII_STORAGE_MINOR, s1,
+                         (vuint32_t)strlen(s1));
+    CHECK(rc == V_STATUS_SUCCESS);
+    rc = internal_create(V_CLASS_STORAGE, VII_STORAGE_MAJOR, VII_STORAGE_MINOR, s2,
+                         (vuint32_t)strlen(s2));
+    CHECK(rc == V_STATUS_SUCCESS);
     rc = get_one(vi_storage_get, VI_STORAGE_ATTR_SIZE, s1, (vuint32_t)strlen(s1), &st);
     CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
     rc = get_one(vi_storage_get, VI_STORAGE_ATTR_SIZE, s2, (vuint32_t)strlen(s2), &st);
     CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
 
+    rc = internal_create(V_CLASS_SECURITY, VII_SECURITY_MAJOR, VII_SECURITY_MINOR, NULL, 0);
+    CHECK(rc == V_STATUS_SUCCESS);
     rc = get_one(vi_security_get, VI_SECURITY_ATTR_PROFILE, NULL, 0, &st);
     CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
 
-    rc = get_empty(vi_contract_get);
 #if VEDAM_ENABLE_CONTRACT
+    rc = internal_create(V_CLASS_CONTRACT, VII_CONTRACT_MAJOR, VII_CONTRACT_MINOR, NULL, 0);
+    CHECK(rc == V_STATUS_SUCCESS);
+    rc = get_empty(vi_contract_get);
     CHECK(rc == V_STATUS_NOT_IMPLEMENTED);
 #else
-    CHECK(rc == V_STATUS_NOT_SUPPORTED);
+    rc = get_empty(vi_contract_get);
+    CHECK(rc == V_STATUS_ITEM_NOT_FOUND);
 #endif
     rc = get_empty(vi_plugin_get);
-#if VEDAM_ENABLE_PLUGIN
-    CHECK(rc == V_STATUS_NOT_IMPLEMENTED);
-#else
-    CHECK(rc == V_STATUS_NOT_SUPPORTED);
-#endif
-
-    vedam_deinit();
-    return g_fails;
-}
-
-static int test_miss_hits(void)
-{
-    v_status_t rc;
-    v_status_t st;
-    unsigned long before;
-    unsigned long after;
-    const char *k1 = "hit-key";
-    const char *k2 = "new-key";
-
-    rc = vedam_init();
-    CHECK(rc == V_STATUS_SUCCESS);
-    if (rc != V_STATUS_SUCCESS) {
-        return g_fails;
-    }
-
-    rc = get_one(vi_system_get, VI_SYSTEM_ATTR_NODE_PROFILE, NULL, 0, &st);
-    CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
-
-    before = vedam_lock_object_misses();
-    rc = get_one(vi_system_get, VI_SYSTEM_ATTR_NODE_PROFILE, NULL, 0, &st);
-    CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
-    after = vedam_lock_object_misses();
-    CHECK(after == before);
-
-    rc = get_one(vi_identity_get, VI_IDENTITY_ATTR_KIND, k1, (vuint32_t)strlen(k1), &st);
-    CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
-
-    before = vedam_lock_object_misses();
-    rc = get_one(vi_identity_get, VI_IDENTITY_ATTR_KIND, k1, (vuint32_t)strlen(k1), &st);
-    CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
-    after = vedam_lock_object_misses();
-    CHECK(after == before);
-
-    before = vedam_lock_object_misses();
-    rc = get_one(vi_identity_get, VI_IDENTITY_ATTR_KIND, k2, (vuint32_t)strlen(k2), &st);
-    CHECK(rc == V_STATUS_SUCCESS && st == V_STATUS_SUCCESS);
-    after = vedam_lock_object_misses();
-    CHECK(after == before + 1);
+    CHECK(rc == V_STATUS_ITEM_NOT_FOUND);
 
     vedam_deinit();
     return g_fails;
@@ -228,12 +222,6 @@ int vedam_legacy_verticals(void)
     if (test_gets() != 0) {
         return 1;
     }
-    g_fails = 0;
-#if VEDAM_ENABLE_WWLOCK
-    if (test_miss_hits() != 0) {
-        return 1;
-    }
-#endif
     printf("verticals tests passed\n");
     return 0;
 }

@@ -6,6 +6,7 @@
  * An application that only calls Vedam keeps its own license. See LICENSE.
  */
 #include "util/attr.h"
+#include "vii/class.h"
 #include "vii/meta.h"
 
 /**
@@ -40,17 +41,22 @@ static v_status_t check_list(const struct vii_class *cls, v_origin_t origin, vi_
  *
  * @param[in]     cls  Class row
  * @param[in,out] call Internal call
+ * @param[in]     row  Object row. NULL when the caller has no row.
  * @return The library status, or the first contract failure.
  */
-v_status_t vii_verb(const struct vii_class *cls, vii_msg_t *call)
+v_status_t vii_verb(const struct vii_class *cls, vii_msg_t *call, struct vii_row *row)
 {
     vii_body_fn body;
     v_status_t st;
 
-    if ((cls->external_verbs & (1u << call->verb)) == 0 && call->origin != V_ORIGIN_INTERNAL) {
+    if (cls == NULL || cls->contract == NULL || cls->ops == NULL) {
         return V_STATUS_NOT_IMPLEMENTED;
     }
-    body = cls->body[call->verb];
+    if ((cls->contract->external_verbs & (1u << call->verb)) == 0 &&
+        call->origin != V_ORIGIN_INTERNAL) {
+        return V_STATUS_NOT_IMPLEMENTED;
+    }
+    body = cls->ops->verb[call->verb];
     if (body == NULL) {
         return V_STATUS_NOT_IMPLEMENTED;
     }
@@ -60,5 +66,5 @@ v_status_t vii_verb(const struct vii_class *cls, vii_msg_t *call)
         return st;
     }
     /* On subscribe the body copies what it keeps. The caller's list stays owned by the caller. */
-    return body(call->major, call->minor, call->msg);
+    return body(call->major, call->minor, call->msg, row);
 }

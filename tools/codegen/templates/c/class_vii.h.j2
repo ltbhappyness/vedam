@@ -18,9 +18,13 @@ typedef enum _vii_{{ cls.name }}_attr_t {
     VII_{{ cls.ident }}_ATTR_UNSPECIFIED = 0,
 {% for a in cls.attrs %}
     /**
-     * @brief {{ a.comment }}
+{% for line in c_doc_lines("@brief " ~ a.comment) %}
+     * {{ line }}
+{% endfor %}
 {% for tag, text in a.docs("internal") %}
-     * @{{ tag }} {{ text }}
+{% for line in c_doc_lines("@" ~ tag ~ " " ~ text) %}
+     * {{ line }}
+{% endfor %}
 {% endfor %}
      */
     VII_{{ cls.ident }}_ATTR_{{ a.name }} = {{ a.id }},
@@ -70,6 +74,10 @@ static const uint8_t vii_{{ cls.name }}_uuid[][VII_{{ cls.ident }}_UUID_MINOR_MA
     },
 {% endfor %}
 };
+
+struct vii_class;
+
+extern struct vii_class vii_{{ cls.name }}_class;
 
 #ifdef __cplusplus
 }

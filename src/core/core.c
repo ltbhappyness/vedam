@@ -8,14 +8,14 @@
 #include "core/node.h"
 
 #include "api/vi/vedam.h"
-#include "lock/store.h"
+#include "lock/lock.h"
 #include "platform/platform.h"
 #include "util/log.h"
 #include "util/trace.h"
+#include "vii/class.h"
 #include "vii/class/system.h"
 #include "vii/dispatch.h"
 #include "vii/meta.h"
-#include "vti/class_uuid.h"
 #include "vti/inproc.h"
 #include "vti/vti.h"
 #if !VEDAM_NODE_PROFILE_E
@@ -23,10 +23,6 @@
 #if VEDAM_ENABLE_GRPC
 #include "vti/grpc.h"
 #endif
-#endif
-
-#if !VEDAM_NODE_PROFILE_E && VEDAM_ENABLE_GRPC
-#include <stdio.h>
 #endif
 
 vedam_t *g_vedam_node;
@@ -143,7 +139,7 @@ static void close_logs(vedam_t *node)
  * @param[in]     address Listen address, or NULL when the carrier names itself.
  * @return V_STATUS_SUCCESS, V_STATUS_NO_MEMORY, or the listen status.
  */
-static v_status_t boot_slot(vedam_t *node, int link, vuint32_t slot, const char *address)
+static v_status_t boot_link_slot(vedam_t *node, int link, vuint32_t slot, const char *address)
 {
     struct vti_carrier *carrier;
     vti_desc_t *desc;
@@ -179,11 +175,183 @@ static v_status_t boot_slot(vedam_t *node, int link, vuint32_t slot, const char 
 }
 
 /**
- * @brief Allocate the node and start receive paths, then run internal create.
+ * @brief Open the lock group, the name maps, and every class index.
  *
- * Profile E adds the direct carrier only. HOST is added when the host binds.
- * Any other profile adds UDS, and adds the present gRPC carrier at H2 when
- * that flag is set. Connect stays unregistered.
+ * Built-in classes are registered before any call can arrive. On failure
+ * the steps that finished are closed.
+ *
+ * @param[in,out] node Process node
+ * @return V_STATUS_SUCCESS, or the first open failure.
+ */
+static v_status_t open_classes(vedam_t *node)
+{
+    v_status_t rc;
+
+    rc = vlock_group_open(&node->lock_group);
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+    rc = vii_maps_open(node);
+    if (rc != V_STATUS_SUCCESS) {
+        goto out_locks;
+    }
+    rc = vii_class_register_builtins(node);
+    if (rc != V_STATUS_SUCCESS) {
+        goto out_maps;
+    }
+    rc = vii_class_init_all(node);
+    if (rc != V_STATUS_SUCCESS) {
+        goto out_maps;
+    }
+    return V_STATUS_SUCCESS;
+
+out_maps:
+    vii_class_deinit_all(node);
+    vii_maps_close(node);
+out_locks:
+    vlock_group_close(node->lock_group);
+    node->lock_group = NULL;
+    vii_classes_free(node);
+    return rc;
+}
+
+/**
+ * @brief Close every class index, the name maps, and the lock group.
+ *
+ * @param[in,out] node Process node
+ */
+static void close_classes(vedam_t *node)
+{
+    vii_class_deinit_all(node);
+    vii_maps_close(node);
+    vlock_group_close(node->lock_group);
+    node->lock_group = NULL;
+    vii_classes_free(node);
+}
+
+/**
+ * @brief Reset the three links and add the carriers this profile builds.
+ *
+ * Profile E adds the direct carrier only. Any other profile also adds the
+ * unix-domain carrier, and adds the gRPC carrier when that flag is set.
+ *
+ * @param[in,out] node Process node
+ * @return V_STATUS_SUCCESS, or the first reset or add failure.
+ */
+static v_status_t open_links(vedam_t *node)
+{
+    v_status_t rc;
+
+    rc = vti_link_reset(&node->link[VTI_LINK_LOCAL]);
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+    rc = vti_link_reset(&node->link[VTI_LINK_IPC]);
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+    rc = vti_link_reset(&node->link[VTI_LINK_REMOTE]);
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+    rc = vti_link_add(&node->link[VTI_LINK_LOCAL], VTI_CARRIER_KIND_DIRECT, &vti_inproc_ops);
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+#if !VEDAM_NODE_PROFILE_E
+    rc = vti_link_add(&node->link[VTI_LINK_IPC], VTI_CARRIER_KIND_UDS, &vti_uds_ops);
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+#if VEDAM_ENABLE_GRPC
+    rc = vti_link_add(&node->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_H2, &vti_grpc_ops);
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+#endif /* VEDAM_ENABLE_GRPC */
+#endif /* !VEDAM_NODE_PROFILE_E */
+    return V_STATUS_SUCCESS;
+}
+
+/**
+ * @brief Listen on the carriers open_links added.
+ *
+ * The gRPC carrier is the first remote slot and binds 127.0.0.1:0.
+ *
+ * @param[in,out] node Process node
+ * @return V_STATUS_SUCCESS, or the first listen failure.
+ */
+static v_status_t boot_links(vedam_t *node)
+{
+    v_status_t rc;
+
+    rc = boot_link_slot(node, VTI_LINK_LOCAL, 0, NULL);
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+#if !VEDAM_NODE_PROFILE_E
+    rc = boot_link_slot(node, VTI_LINK_IPC, 0, NULL);
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+#if VEDAM_ENABLE_GRPC
+    rc = boot_link_slot(node, VTI_LINK_REMOTE, 0, "127.0.0.1:0");
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+#endif /* VEDAM_ENABLE_GRPC */
+#endif /* !VEDAM_NODE_PROFILE_E */
+    return V_STATUS_SUCCESS;
+}
+
+/**
+ * @brief Create the system object.
+ *
+ * This creates the system object today. Later startup steps will be added here.
+ *
+ * @return The dispatch status.
+ */
+static v_status_t start(void)
+{
+    vi_msg_t vim;
+    vii_msg_t call;
+
+    vplatform_memset(&vim, 0, sizeof(vim));
+    vplatform_memset(&call, 0, sizeof(call));
+    call.class_id = V_CLASS_SYSTEM;
+    call.origin = V_ORIGIN_INTERNAL;
+    call.verb = V_VERB_CREATE;
+    call.major = VII_SYSTEM_MAJOR;
+    call.minor = VII_SYSTEM_MINOR;
+    call.msg = &vim;
+    return vii_dispatch(&call);
+}
+
+/**
+ * @brief Delete the system object.
+ *
+ * This deletes the system object today. Later shutdown steps will be added here.
+ *
+ * @return The dispatch status.
+ */
+static v_status_t stop(void)
+{
+    vi_msg_t vim;
+    vii_msg_t call;
+
+    vplatform_memset(&vim, 0, sizeof(vim));
+    vplatform_memset(&call, 0, sizeof(call));
+    call.class_id = V_CLASS_SYSTEM;
+    call.origin = V_ORIGIN_INTERNAL;
+    call.verb = V_VERB_DELETE;
+    call.major = VII_SYSTEM_MAJOR;
+    call.minor = VII_SYSTEM_MINOR;
+    call.msg = &vim;
+    return vii_dispatch(&call);
+}
+
+/**
+ * @brief Allocate the node and start receive paths, then run internal create.
  *
  * @return V_STATUS_SUCCESS, or a failure status when setup cannot finish.
  */
@@ -191,14 +359,10 @@ v_status_t vedam_init(void)
 {
     vedam_t *node;
     v_status_t rc;
-#if !VEDAM_NODE_PROFILE_E && VEDAM_ENABLE_GRPC
-    vuint32_t grpc_slot;
-#endif
 
     if (g_vedam_node != NULL) {
         return V_STATUS_ITEM_ALREADY_EXISTS;
     }
-
     node = vplatform_calloc(1, sizeof(*node));
     if (node == NULL) {
         return V_STATUS_NO_MEMORY;
@@ -208,107 +372,36 @@ v_status_t vedam_init(void)
         vplatform_free(node);
         return rc;
     }
-
-    node->classes = vii_classes;
     g_vedam_node = node;
     vtrace_enter();
-    rc = vti_link_reset(&node->link[VTI_LINK_LOCAL]);
+    rc = open_classes(node);
     if (rc != V_STATUS_SUCCESS) {
-        goto out_clear;
+        goto out_node;
     }
-    rc = vti_link_reset(&node->link[VTI_LINK_IPC]);
+    rc = open_links(node);
     if (rc != V_STATUS_SUCCESS) {
-        goto out_clear;
+        goto out_classes;
     }
-    rc = vti_link_reset(&node->link[VTI_LINK_REMOTE]);
+    rc = boot_links(node);
     if (rc != V_STATUS_SUCCESS) {
-        goto out_clear;
+        goto out_links;
     }
-
-    rc = vti_link_add(&node->link[VTI_LINK_LOCAL], VTI_CARRIER_KIND_DIRECT, &vti_inproc_ops);
-    if (rc != V_STATUS_SUCCESS) {
-        goto out_clear;
-    }
-#if !VEDAM_NODE_PROFILE_E
-    rc = vti_link_add(&node->link[VTI_LINK_IPC], VTI_CARRIER_KIND_UDS, &vti_uds_ops);
-    if (rc != V_STATUS_SUCCESS) {
-        goto out_clear;
-    }
-#if VEDAM_ENABLE_GRPC
-    grpc_slot = node->link[VTI_LINK_REMOTE].count;
-    rc = vti_link_add(&node->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_H2, &vti_grpc_ops);
-    if (rc != V_STATUS_SUCCESS) {
-        goto out_clear;
-    }
-#endif
-#endif
-
-    rc = vedam_lockdb_open(node);
-    if (rc != V_STATUS_SUCCESS) {
-        goto out_clear;
-    }
-    rc = vti_class_uuid_map_init();
-    if (rc != V_STATUS_SUCCESS) {
-        goto out_close_locks;
-    }
-
-    rc = boot_slot(node, VTI_LINK_LOCAL, 0, NULL);
-    if (rc != V_STATUS_SUCCESS) {
-        goto out_close_rx;
-    }
-#if !VEDAM_NODE_PROFILE_E
-    rc = boot_slot(node, VTI_LINK_IPC, 0, NULL);
-    if (rc != V_STATUS_SUCCESS) {
-        goto out_close_rx;
-    }
-#if VEDAM_ENABLE_GRPC
-    {
-        int n;
-        char remote_fallback[64];
-
-        n = snprintf(remote_fallback, sizeof(remote_fallback), "127.0.0.1:0");
-        if (n < 0 || (size_t)n >= sizeof(remote_fallback)) {
-            rc = V_STATUS_FAILURE;
-            goto out_close_rx;
-        }
-        rc = boot_slot(node, VTI_LINK_REMOTE, grpc_slot, remote_fallback);
-        if (rc != V_STATUS_SUCCESS) {
-            goto out_close_rx;
-        }
-    }
-#endif
-#endif
-
     vlog_info("ipc=%u remote=%u",
               node->link[VTI_LINK_IPC].count > 0 ? node->link[VTI_LINK_IPC].carrier[0]->opened : 0,
               node->link[VTI_LINK_REMOTE].count > 0 ? node->link[VTI_LINK_REMOTE].carrier[0]->opened
                                                     : 0);
-    {
-        vi_msg_t vim;
-        vii_msg_t call;
-
-        vplatform_memset(&vim, 0, sizeof(vim));
-        vplatform_memset(&call, 0, sizeof(call));
-        call.class_id = V_CLASS_SYSTEM;
-        call.origin = V_ORIGIN_INTERNAL;
-        call.verb = V_VERB_CREATE;
-        call.major = VII_SYSTEM_MAJOR;
-        call.minor = VII_SYSTEM_MINOR;
-        call.msg = &vim;
-        rc = vii_dispatch(&call);
-    }
+    rc = start();
     if (rc != V_STATUS_SUCCESS) {
-        goto out_close_rx;
+        goto out_links;
     }
     vtrace_exit();
     return V_STATUS_SUCCESS;
 
-out_close_rx:
+out_links:
     close_links(node);
-    vti_class_uuid_map_fini();
-out_close_locks:
-    vedam_lockdb_close(node);
-out_clear:
+out_classes:
+    close_classes(node);
+out_node:
     vtrace_exit();
     g_vedam_node = NULL;
     free_links(node);
@@ -319,6 +412,8 @@ out_clear:
 
 /**
  * @brief Delete the system object, stop receive paths, and free the node.
+ *
+ * @return V_STATUS_SUCCESS, or V_STATUS_UNINITIALIZED when init has not run.
  */
 v_status_t vedam_deinit(void)
 {
@@ -328,26 +423,11 @@ v_status_t vedam_deinit(void)
         return V_STATUS_UNINITIALIZED;
     }
     vtrace_enter();
-
-    {
-        vi_msg_t vim;
-        vii_msg_t call;
-
-        vplatform_memset(&vim, 0, sizeof(vim));
-        vplatform_memset(&call, 0, sizeof(call));
-        call.class_id = V_CLASS_SYSTEM;
-        call.origin = V_ORIGIN_INTERNAL;
-        call.verb = V_VERB_DELETE;
-        call.major = VII_SYSTEM_MAJOR;
-        call.minor = VII_SYSTEM_MINOR;
-        call.msg = &vim;
-        (void)vii_dispatch(&call);
-    }
+    (void)stop();
     node = g_vedam_node;
     close_links(node);
     free_links(node);
-    vti_class_uuid_map_fini();
-    vedam_lockdb_close(node);
+    close_classes(node);
     vtrace_exit();
     g_vedam_node = NULL;
     close_logs(node);

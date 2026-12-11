@@ -12,7 +12,9 @@
 #include "api/vi/vedam.h"
 #include "core/node.h"
 #include "util/attr.h"
+#include "vii/class.h"
 #include "vii/class/system.h"
+#include "vii/dispatch.h"
 #include "vii/meta.h"
 #include "vti/codec.h"
 #include "vti/grpc.h"
@@ -38,12 +40,13 @@ static const char test_commit[] = "0123456789abcdef0123456789abcdef01234567";
 static const vuint32_t test_items[TEST_LIST_LEN] = {7, 8, 9};
 static char full_text[VTI_CODEC_VALUE_MAX];
 
-/* A copy of the class table whose System get body fills values. */
-static struct vii_class test_classes[V_CLASS_ID_MAX + 1];
-
 /* System rows plus one test-only U32 list row, since no product class has a list. */
 static struct vii_attr_meta test_rows[TEST_ROWS_MAX];
-static vuint8_t test_by_id[TEST_LIST_ID + 1];
+static vuint32_t test_by_id[TEST_LIST_ID + 1];
+static struct vii_contract test_contract;
+static struct vii_class_ops test_ops;
+static const struct vii_contract *saved_contract;
+static const struct vii_class_ops *saved_ops;
 
 /**
  * @brief Print a failure and return 1.
@@ -321,9 +324,11 @@ static int test_http_one_socket(void)
  * @param[in]     major Vertical major
  * @param[in]     minor Vertical minor
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_SUCCESS, or the first attribute failure.
  */
-static v_status_t test_system_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+static v_status_t test_system_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg,
+                                  struct vii_row *row)
 {
     v_status_t first = V_STATUS_SUCCESS;
     v_status_t st;
@@ -332,6 +337,7 @@ static v_status_t test_system_get(vuint32_t major, vuint32_t minor, vi_msg_t *ms
 
     (void)major;
     (void)minor;
+    (void)row;
     for (i = 0; i < msg->attr_count; i++) {
         attr = &msg->attr_list[i];
         st = V_STATUS_SUCCESS;
@@ -370,9 +376,11 @@ static void prepare_full_text(void)
  * @param[in]     major Vertical major
  * @param[in]     minor Vertical minor
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_SUCCESS, or the first attribute failure.
  */
-static v_status_t test_system_get_full(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+static v_status_t test_system_get_full(vuint32_t major, vuint32_t minor, vi_msg_t *msg,
+                                       struct vii_row *row)
 {
     v_status_t first = V_STATUS_SUCCESS;
     v_status_t st;
@@ -380,6 +388,7 @@ static v_status_t test_system_get_full(vuint32_t major, vuint32_t minor, vi_msg_
 
     (void)major;
     (void)minor;
+    (void)row;
     for (i = 0; i < msg->attr_count; i++) {
         st = V_STATUS_SUCCESS;
         if (msg->attr_list[i].id == VII_SYSTEM_ATTR_RELEASE_COMMIT) {
@@ -401,30 +410,84 @@ static v_status_t test_system_get_full(vuint32_t major, vuint32_t minor, vi_msg_
  */
 static int add_test_rows(struct vii_class *cls)
 {
-    if (cls->attr_count + 1 > TEST_ROWS_MAX || cls->attr_id_max >= TEST_LIST_ID) {
+    const struct vii_contract *src;
+
+    if (cls == NULL || cls->contract == NULL || cls->ops == NULL) {
+        return 1;
+    }
+    src = cls->contract;
+    if (src->attr_count + 1 > TEST_ROWS_MAX || src->attr_id_max >= TEST_LIST_ID) {
         return 1;
     }
     memset(test_rows, 0, sizeof(test_rows));
     memset(test_by_id, 0, sizeof(test_by_id));
-    memcpy(test_rows, cls->attrs, sizeof(test_rows[0]) * cls->attr_count);
-    memcpy(test_by_id, cls->attr_by_id, (size_t)cls->attr_id_max + 1);
-    test_rows[cls->attr_count].id = TEST_LIST_ID;
-    test_rows[cls->attr_count].kind = VII_T_LIST;
-    test_rows[cls->attr_count].is_public = 1;
-    test_rows[cls->attr_count].elem_kind = VII_T_U32;
-    test_rows[cls->attr_count].elem_size = sizeof(vuint32_t);
-    test_rows[cls->attr_count].max_count = TEST_LIST_MAX;
-    test_by_id[TEST_LIST_ID] = (vuint8_t)(cls->attr_count + 1);
-    cls->attrs = test_rows;
-    cls->attr_by_id = test_by_id;
-    cls->attr_id_max = TEST_LIST_ID;
-    cls->attr_count++;
-    cls->body[V_VERB_GET] = test_system_get;
+    memcpy(test_rows, src->attrs, sizeof(test_rows[0]) * src->attr_count);
+    memcpy(test_by_id, src->attr_by_id, ((size_t)src->attr_id_max + 1) * sizeof(test_by_id[0]));
+    test_rows[src->attr_count].id = TEST_LIST_ID;
+    test_rows[src->attr_count].kind = VII_T_LIST;
+    test_rows[src->attr_count].is_public = 1;
+    test_rows[src->attr_count].elem_kind = VII_T_U32;
+    test_rows[src->attr_count].elem_size = sizeof(vuint32_t);
+    test_rows[src->attr_count].max_count = TEST_LIST_MAX;
+    test_by_id[TEST_LIST_ID] = src->attr_count + 1;
+    test_contract = *src;
+    test_contract.attrs = test_rows;
+    test_contract.attr_by_id = test_by_id;
+    test_contract.attr_id_max = TEST_LIST_ID;
+    test_contract.attr_count = src->attr_count + 1;
+    test_ops = *cls->ops;
+    test_ops.verb[V_VERB_GET] = test_system_get;
+    saved_contract = src;
+    saved_ops = cls->ops;
+    cls->contract = &test_contract;
+    cls->ops = &test_ops;
     return 0;
+}
+
+static void restore_system_class(void)
+{
+    struct vii_class *cls = vii_class_get(vedam_node(), V_CLASS_SYSTEM);
+
+    if (cls == NULL) {
+        return;
+    }
+    if (saved_contract != NULL) {
+        cls->contract = saved_contract;
+    }
+    if (saved_ops != NULL) {
+        cls->ops = saved_ops;
+    }
+    saved_contract = NULL;
+    saved_ops = NULL;
+}
+
+/**
+ * @brief Call the system object with @p verb.
+ *
+ * @param[in] verb Verb
+ * @return The dispatch status.
+ */
+static v_status_t dispatch_system(v_verb_t verb)
+{
+    vi_msg_t vim;
+    vii_msg_t call;
+
+    memset(&vim, 0, sizeof(vim));
+    memset(&call, 0, sizeof(call));
+    call.class_id = V_CLASS_SYSTEM;
+    call.origin = V_ORIGIN_INTERNAL;
+    call.verb = verb;
+    call.major = VII_SYSTEM_MAJOR;
+    call.minor = VII_SYSTEM_MINOR;
+    call.msg = &vim;
+    return vii_dispatch(&call);
 }
 
 /**
  * @brief Start the node and point it at the class table copy with the test get body.
+ *
+ * Attribute locks are created when the row is committed, so the system object
+ * is deleted, the extra list row is added, and the object is created again.
  *
  * @return V_STATUS_SUCCESS, or the vedam_init failure.
  */
@@ -436,12 +499,20 @@ static v_status_t start_with_test_get(void)
     if (rc != V_STATUS_SUCCESS) {
         return rc;
     }
-    memcpy(test_classes, vii_classes, sizeof(test_classes));
-    if (add_test_rows(&test_classes[V_CLASS_SYSTEM]) != 0) {
+    rc = dispatch_system(V_VERB_DELETE);
+    if (rc != V_STATUS_SUCCESS) {
+        vedam_deinit();
+        return rc;
+    }
+    if (add_test_rows(vii_class_get(vedam_node(), V_CLASS_SYSTEM)) != 0) {
         vedam_deinit();
         return V_STATUS_FAILURE;
     }
-    vedam_node()->classes = test_classes;
+    rc = dispatch_system(V_VERB_CREATE);
+    if (rc != V_STATUS_SUCCESS) {
+        vedam_deinit();
+        return rc;
+    }
     return V_STATUS_SUCCESS;
 }
 
@@ -455,7 +526,7 @@ static void stop_with_test_get(vti_desc_t *tx)
     if (tx != NULL) {
         vti_close(tx);
     }
-    vedam_node()->classes = vii_classes;
+    restore_system_class();
     vedam_deinit();
 }
 
@@ -816,7 +887,7 @@ int vedam_vta_full_text(int link)
     if (rc != V_STATUS_SUCCESS) {
         return fail("full text init", rc);
     }
-    test_classes[V_CLASS_SYSTEM].body[V_VERB_GET] = test_system_get_full;
+    test_ops.verb[V_VERB_GET] = test_system_get_full;
 
     tx = connect_link(link);
     if (tx == NULL) {

@@ -13,72 +13,13 @@
 #include "wwlock.h"
 #include "wwlock_futex.h"
 
-struct vedam_lock_group {
+struct vlock_group {
     wwlock_class_t *klass;
 };
 
-struct vedam_lock {
+struct vlock {
     wwlock_t *inner;
 };
-
-struct hold {
-    struct vedam_lock *lock;
-    struct hold *next;
-};
-
-static _Thread_local struct hold *tls_holds;
-
-/**
- * @brief Clear every hold record on the current attempt.
- */
-static void holds_clear(void)
-{
-    while (tls_holds != NULL) {
-        struct hold *hold = tls_holds;
-
-        tls_holds = hold->next;
-        vplatform_free(hold);
-    }
-}
-
-/**
- * @brief Record one lock hold on the current attempt.
- * @param[in] lock Argument lock
- * @return Result of holds_add.
- */
-static int holds_add(struct vedam_lock *lock)
-{
-    struct hold *hold;
-
-    hold = vplatform_calloc(1, sizeof(*hold));
-    if (hold == NULL) {
-        return -1;
-    }
-    hold->lock = lock;
-    hold->next = tls_holds;
-    tls_holds = hold;
-    return 0;
-}
-
-/**
- * @brief Drop one hold record that matches @p lock.
- * @param[in] lock Argument lock
- */
-static void holds_drop_one(struct vedam_lock *lock)
-{
-    struct hold **link = &tls_holds;
-
-    while (*link != NULL) {
-        if ((*link)->lock == lock) {
-            struct hold *hold = *link;
-
-            *link = hold->next;
-            vplatform_free(hold);
-            return;
-        }
-        link = &(*link)->next;
-    }
-}
 
 /**
  * @brief Map a Wait-Die result to a Vedam status code.
@@ -96,11 +37,11 @@ static v_status_t map_fail(int rc)
 /**
  * @brief Open the process-wide Wait-Die lock group.
  * @param[in] group Argument group
- * @return Result of vedam_lock_group_open.
+ * @return Result of vlock_group_open.
  */
-v_status_t vedam_lock_group_open(vedam_lock_group_t **group)
+v_status_t vlock_group_open(vlock_group_t **group)
 {
-    vedam_lock_group_t *created;
+    vlock_group_t *created;
     wwlock_park_t park;
     wwlock_class_t *klass;
     int rc;
@@ -130,7 +71,7 @@ v_status_t vedam_lock_group_open(vedam_lock_group_t **group)
  * @brief Close the process-wide Wait-Die lock group.
  * @param[in] group Argument group
  */
-void vedam_lock_group_close(vedam_lock_group_t *group)
+void vlock_group_close(vlock_group_t *group)
 {
     int rc;
 
@@ -149,11 +90,11 @@ void vedam_lock_group_close(vedam_lock_group_t *group)
  * @brief Create one Wait-Die lock object.
  * @param[in] lock Argument lock
  * @param[in] group Argument group
- * @return Result of vedam_lock_create.
+ * @return Result of vlock_create.
  */
-v_status_t vedam_lock_create(vedam_lock_t **lock, vedam_lock_group_t *group)
+v_status_t vlock_create(vlock_t **lock, vlock_group_t *group)
 {
-    vedam_lock_t *created;
+    vlock_t *created;
     wwlock_t *inner;
     int rc;
 
@@ -177,9 +118,9 @@ v_status_t vedam_lock_create(vedam_lock_t **lock, vedam_lock_group_t *group)
 /**
  * @brief Destroy one Wait-Die lock object.
  * @param[in] lock Argument lock
- * @return Result of vedam_lock_destroy.
+ * @return Result of vlock_destroy.
  */
-v_status_t vedam_lock_destroy(vedam_lock_t *lock)
+v_status_t vlock_destroy(vlock_t *lock)
 {
     int rc;
 
@@ -201,11 +142,10 @@ v_status_t vedam_lock_destroy(vedam_lock_t *lock)
  * @brief Acquire @p lock for the current attempt.
  * @param[in] lock Argument lock
  * @param[in] exclusive Argument exclusive
- * @return Result of vedam_lock_acquire.
+ * @return Result of vlock_acquire.
  */
-int vedam_lock_acquire(vedam_lock_t *lock, int exclusive)
+int vlock_acquire(vlock_t *lock, int exclusive)
 {
-    int added;
     int rc;
 
     if (lock == NULL || lock->inner == NULL) {
@@ -214,24 +154,13 @@ int vedam_lock_acquire(vedam_lock_t *lock, int exclusive)
 
     rc = exclusive ? wwlock_wrlock(lock->inner) : wwlock_rdlock(lock->inner);
     if (rc == WWLOCK_OK) {
-        added = holds_add(lock);
-        if (added != 0) {
-            wwlock_unlock(lock->inner);
-            return (int)V_STATUS_NO_MEMORY;
-        }
-        return VEDAM_LOCK_HELD;
+        return VLOCK_HELD;
     }
     if (rc == WWLOCK_ALREADY) {
-        return VEDAM_LOCK_JOINED;
+        return VLOCK_JOINED;
     }
     if (rc == WWLOCK_DIE) {
-        holds_clear();
-        added = holds_add(lock);
-        if (added != 0) {
-            wwlock_unlock(lock->inner);
-            return (int)V_STATUS_NO_MEMORY;
-        }
-        return VEDAM_LOCK_RETRY;
+        return VLOCK_RETRY;
     }
     return (int)map_fail(rc);
 }
@@ -239,34 +168,21 @@ int vedam_lock_acquire(vedam_lock_t *lock, int exclusive)
 /**
  * @brief Release @p lock for the current attempt.
  * @param[in] lock Argument lock
- * @return Result of vedam_lock_release.
+ * @return Result of vlock_release.
  */
-v_status_t vedam_lock_release(vedam_lock_t *lock)
+v_status_t vlock_release(vlock_t *lock)
 {
     int rc;
 
-    if (lock == NULL || lock->inner == NULL) {
+    if (lock == NULL) {
+        return V_STATUS_SUCCESS;
+    }
+    if (lock->inner == NULL) {
         return V_STATUS_INVALID_PARAMETER;
     }
     rc = wwlock_unlock(lock->inner);
     if (rc != WWLOCK_OK) {
         return V_STATUS_INVALID_PARAMETER;
     }
-    holds_drop_one(lock);
     return V_STATUS_SUCCESS;
-}
-
-/**
- * @brief Release every lock held by the current attempt.
- */
-void vedam_lock_release_attempt(void)
-{
-    while (tls_holds != NULL) {
-        struct vedam_lock *lock = tls_holds->lock;
-
-        holds_drop_one(lock);
-        if (lock != NULL && lock->inner != NULL) {
-            wwlock_unlock(lock->inner);
-        }
-    }
 }

@@ -10,6 +10,7 @@
 #include "api/vi/class/system.h"
 #include "api/vi/vedam.h"
 #include "core/node.h"
+#include "vii/class.h"
 #include "vii/class/system.h"
 #include "vii/meta.h"
 #include "vti/uds.h"
@@ -43,7 +44,14 @@ static v_status_t system_verb(v_origin_t origin, v_verb_t verb, vi_msg_t *vim)
     call.major = VII_SYSTEM_MAJOR;
     call.minor = VII_SYSTEM_MINOR;
     call.msg = vim;
-    return vii_verb(&vii_classes[V_CLASS_SYSTEM], &call);
+    {
+        struct vii_class *cls = vii_class_get(vedam_node(), V_CLASS_SYSTEM);
+
+        if (cls == NULL) {
+            return V_STATUS_NOT_IMPLEMENTED;
+        }
+        return vii_verb(cls, &call, NULL);
+    }
 }
 
 static int test_origin_gates(void)

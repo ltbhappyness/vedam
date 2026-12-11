@@ -6,6 +6,7 @@
  * An application that only calls Vedam keeps its own license. See LICENSE.
  */
 #include "vii/meta.h"
+#include "vii/class.h"
 
 /**
  * @brief Return non-zero when the integer at @p p lies in the range of @p m.
@@ -212,15 +213,17 @@ static v_status_t check_one(const struct vii_attr_meta *m, v_origin_t origin, co
  */
 static v_status_t check_mandatory(const struct vii_class *cls, const vi_msg_t *msg)
 {
+    const struct vii_contract *contract;
     vuint32_t i;
     vuint32_t j;
 
-    for (j = 0; j < cls->attr_count; j++) {
-        if (!(cls->attrs[j].flags & VII_F_MANDATORY_ON_CREATE)) {
+    contract = cls->contract;
+    for (j = 0; j < contract->attr_count; j++) {
+        if (!(contract->attrs[j].flags & VII_F_MANDATORY_ON_CREATE)) {
             continue;
         }
         for (i = 0; i < msg->attr_count; i++) {
-            if (msg->attr_list[i].id == cls->attrs[j].id) {
+            if (msg->attr_list[i].id == contract->attrs[j].id) {
                 break;
             }
         }
@@ -252,6 +255,9 @@ v_status_t vii_attr_check(const struct vii_class *cls, v_origin_t origin, vi_msg
     v_status_t st;
     vuint32_t i;
 
+    if (cls == NULL || cls->contract == NULL) {
+        return V_STATUS_INVALID_PARAMETER;
+    }
     first = V_STATUS_SUCCESS;
     for (i = 0; i < msg->attr_count; i++) {
         m = vii_attr_lookup(cls, msg->attr_list[i].id);

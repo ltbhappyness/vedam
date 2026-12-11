@@ -13,24 +13,68 @@ from .model import VEDAM_UUID_NS, Model, load_model, wrap
 from .schema import VALUE_SLOT_BYTES
 
 
-# The column limit in .clang-format. A longer enumerator line breaks after "=".
+# The column limit in .clang-format, for code and for comments.
 _C_COLUMNS = 100
+# A star line inside an indented block is `     * `.
+_STAR_PREFIX = "     * "
 
 
 def status_rows(model: Model) -> list[dict]:
-    rows = []
-    for s in model.status:
-        ident = f"V_STATUS_{s['name']}"
-        line = f"    {ident} = {s['value']}, /**< {s['comment']} */"
-        rows.append(
-            {
-                "ident": ident,
-                "value": str(s["value"]),
-                "comment": s["comment"],
-                "split": len(line) > _C_COLUMNS,
-            }
-        )
-    return rows
+    return [
+        {
+            "ident": f"V_STATUS_{s['name']}",
+            "value": str(s["value"]),
+            "comment": s["comment"],
+        }
+        for s in model.status
+    ]
+
+
+def _wrap_trailing(prefix: str, comment: str) -> list[str] | None:
+    """Wrap @p comment after @p prefix. A continuation lines up with `<`."""
+    words = comment.split()
+    if not words:
+        return None
+    # clang-format lines the next line up with `<`, two columns before the text.
+    continuation = " " * (len(prefix) - 2)
+    lines: list[str] = []
+    index = 0
+    while index < len(words):
+        indent = prefix if not lines else continuation
+        if len(indent + words[index]) > _C_COLUMNS:
+            return None
+        buf = indent + words[index]
+        index += 1
+        while index < len(words):
+            nxt = buf + " " + words[index]
+            room = _C_COLUMNS - 3 if index + 1 == len(words) else _C_COLUMNS
+            if len(nxt) > room:
+                break
+            buf = nxt
+            index += 1
+        if index == len(words):
+            if len(buf + " */") > _C_COLUMNS:
+                return None
+            buf += " */"
+        lines.append(buf)
+    return lines
+
+
+def c_enumerator(name: str, value: object, comment: str) -> str:
+    """One enumerator. The trailing comment stays on that line when it fits."""
+    shown = str(value)
+    same_line = _wrap_trailing(f"    {name} = {shown}, /**< ", comment)
+    broken = _wrap_trailing(f"        {shown}, /**< ", comment)
+    if broken is not None and (same_line is None or len(broken) < len(same_line)):
+        return "\n".join([f"    {name} =", *broken])
+    if same_line is not None:
+        return "\n".join(same_line)
+    return f"    {name} = {shown}, /**< {comment} */"
+
+
+def c_doc_lines(text: str) -> list[str]:
+    """Wrap one block-comment sentence so `     * ` plus the text fits in 100."""
+    return wrap(text, _C_COLUMNS - len(_STAR_PREFIX))
 
 
 def proto_status_lines(model: Model) -> list[str]:
@@ -62,6 +106,8 @@ def build_context(root: pathlib.Path) -> dict:
         "class_id_max": model.class_id_max,
         "value_slot_bytes": VALUE_SLOT_BYTES,
         "status_rows": status_rows(model),
+        "c_enumerator": c_enumerator,
+        "c_doc_lines": c_doc_lines,
         "proto_status_lines": proto_status_lines(model),
         "vedam_uuid_ns_c_array": ", ".join(f"0x{b:02x}" for b in VEDAM_UUID_NS.bytes),
         "vedam_uuid_ns_proto_esc": "".join(f"\\x{b:02x}" for b in VEDAM_UUID_NS.bytes),

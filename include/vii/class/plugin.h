@@ -85,6 +85,10 @@ static const uint8_t vii_plugin_uuid[][VII_PLUGIN_UUID_MINOR_MAX + 1][16] = {
     },
 };
 
+struct vii_class;
+
+extern struct vii_class vii_plugin_class;
+
 #ifdef __cplusplus
 }
 #endif

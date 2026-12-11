@@ -21,11 +21,16 @@ extern "C" {
  */
 typedef enum _vi_system_node_profile_t {
     VI_SYSTEM_NODE_PROFILE_UNSPECIFIED = 0, /**< No role has been chosen. */
-    VI_SYSTEM_NODE_PROFILE_A = 1, /**< Full host libraries, all ordinary links, the daemon. It is not a different call shape. */
+    VI_SYSTEM_NODE_PROFILE_A = 1, /**< Full host libraries, all ordinary links, the daemon. It is
+                                     not a different call shape. */
     VI_SYSTEM_NODE_PROFILE_B = 2, /**< The same host shape as A. It is not a second protocol. */
-    VI_SYSTEM_NODE_PROFILE_C = 3, /**< The default host: the unix socket, TCP, and the local call, plus the daemon. It does not include the compiler path. */
-    VI_SYSTEM_NODE_PROFILE_D = 4, /**< Host libraries with the byte links off. It does not listen on a socket. */
-    VI_SYSTEM_NODE_PROFILE_E = 5, /**< A WebAssembly build of the libraries. No daemon, no lock, no byte links. It does not run on the machine that merely hosts the page. */
+    VI_SYSTEM_NODE_PROFILE_C = 3, /**< The default host: the unix socket, TCP, and the local call,
+                                     plus the daemon. It does not include the compiler path. */
+    VI_SYSTEM_NODE_PROFILE_D =
+        4, /**< Host libraries with the byte links off. It does not listen on a socket. */
+    VI_SYSTEM_NODE_PROFILE_E =
+        5, /**< A WebAssembly build of the libraries. No daemon, no lock, no byte links. It does not
+              run on the machine that merely hosts the page. */
 } vi_system_node_profile_t;
 
 /**
@@ -44,8 +49,10 @@ typedef enum _vi_system_state_e {
  * @brief vi_system_state_t for the system class.
  */
 typedef struct _vi_system_state_t {
-    vi_system_state_e operational; /**< Where the process is in its life. */
-    vuint32_t reserved[8]; /**< Kept zero by the node. */
+    /* Where the process is in its life. */
+    vi_system_state_e operational;
+    /* Kept zero by the node. */
+    vuint32_t reserved[8];
 } vi_system_state_t;
 
 /**
@@ -69,7 +76,8 @@ typedef enum _vi_system_attr_t {
      */
     VI_SYSTEM_ATTR_PROTOCOL_VERSION = 2,
     /**
-     * @brief Whether the process is starting, ready, degraded, draining, or dead. Pass value.ptr to a caller-owned vi_system_state_t.
+     * @brief Whether the process is starting, ready, degraded, draining, or dead. Pass value.ptr to
+     * a caller-owned vi_system_state_t.
      * @type vi_system_state_t
      * @flags READ_ONLY | SUBSCRIBABLE
      */

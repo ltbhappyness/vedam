@@ -19,6 +19,7 @@
 #include "core/node.h"
 #include "platform/memory.h"
 #include "util/attr.h"
+#include "vii/class.h"
 #include "vii/dispatch.h"
 #include "vii/meta.h"
 #include "vti/class_uuid.h"
@@ -199,11 +200,16 @@ static v_status_t from_proto_code(vedam::v1::StatusCode code, int attr_index)
 static const struct vii_attr_meta *attr_meta(v_class_id_t class_id, v_attr_id_t id)
 {
     vedam_t *node = vedam_node();
+    struct vii_class *cls;
 
-    if (node == NULL || (unsigned)class_id > (unsigned)V_CLASS_ID_MAX) {
+    if (node == NULL) {
         return NULL;
     }
-    return vii_attr_lookup(&node->classes[class_id], id);
+    cls = vii_class_get(node, class_id);
+    if (cls == NULL) {
+        return NULL;
+    }
+    return vii_attr_lookup(cls, id);
 }
 
 /**

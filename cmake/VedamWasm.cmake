@@ -18,7 +18,7 @@ if(TARGET wwlock)
     set_target_properties(wwlock wwlock_shared PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
 
-# No POSIX threads in this module. thread.c and futex.c stay on the host build.
+# Profile E uses src/platform/wasm/thread.c. The host thread file stays on the host build.
 set(vedam_wasm_c
     ${CMAKE_SOURCE_DIR}/src/platform/posix/memory.c
     ${CMAKE_SOURCE_DIR}/src/platform/posix/string.c
@@ -33,16 +33,26 @@ set(vedam_wasm_c
     ${CMAKE_SOURCE_DIR}/src/ds/kv/index.c
     ${CMAKE_SOURCE_DIR}/src/ds/kv/hashkv.c
     ${CMAKE_SOURCE_DIR}/src/util/attr.c
+    ${CMAKE_SOURCE_DIR}/src/util/log.c
     ${CMAKE_SOURCE_DIR}/src/lib/system.c
     ${CMAKE_SOURCE_DIR}/src/lib/identity.c
     ${CMAKE_SOURCE_DIR}/src/lib/storage.c
     ${CMAKE_SOURCE_DIR}/src/lib/security.c
     ${CMAKE_SOURCE_DIR}/src/lib/contract.c
     ${CMAKE_SOURCE_DIR}/src/lib/plugin.c
+    ${CMAKE_SOURCE_DIR}/src/platform/wasm/thread.c
     ${CMAKE_SOURCE_DIR}/src/via/classes.c
     ${CMAKE_SOURCE_DIR}/src/via/dispatch.c
     ${CMAKE_SOURCE_DIR}/src/via/meta.c
+    ${CMAKE_SOURCE_DIR}/src/via/row.c
     ${CMAKE_SOURCE_DIR}/src/via/verb.c
+    ${CMAKE_SOURCE_DIR}/src/via/verb_rules.c
+    ${CMAKE_SOURCE_DIR}/src/via/contract.c
+    ${CMAKE_SOURCE_DIR}/src/via/identity.c
+    ${CMAKE_SOURCE_DIR}/src/via/plugin.c
+    ${CMAKE_SOURCE_DIR}/src/via/security.c
+    ${CMAKE_SOURCE_DIR}/src/via/storage.c
+    ${CMAKE_SOURCE_DIR}/src/via/system.c
     ${CMAKE_SOURCE_DIR}/src/va/system.c
     ${CMAKE_SOURCE_DIR}/src/va/identity.c
     ${CMAKE_SOURCE_DIR}/src/va/storage.c
@@ -55,6 +65,7 @@ set(vedam_wasm_c
     ${CMAKE_SOURCE_DIR}/src/vta/inproc/ops.c
     ${CMAKE_SOURCE_DIR}/src/vta/uds/ops.c
     ${CMAKE_SOURCE_DIR}/src/core/core.c
+    ${CMAKE_SOURCE_DIR}/src/core/log_helper.c
 )
 if(VEDAM_ENABLE_GRPC OR VEDAM_ENABLE_GRPC_UDS)
     list(APPEND vedam_wasm_c ${CMAKE_SOURCE_DIR}/src/vta/grpc/http.cc)
@@ -71,7 +82,6 @@ endif()
 if(VEDAM_ENABLE_WWLOCK)
     list(APPEND vedam_wasm_c
         ${CMAKE_SOURCE_DIR}/src/lock/lock.c
-        ${CMAKE_SOURCE_DIR}/src/lock/store.c
         ${CMAKE_SOURCE_DIR}/third_party/wwlock/src/wwlock.c
         ${CMAKE_SOURCE_DIR}/third_party/wwlock/src/wwlock_futex.c
     )

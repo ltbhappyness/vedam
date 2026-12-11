@@ -10,16 +10,20 @@
 /**
  * @brief Bring up a system object from an internal attribute list.
  *
+ * A later create stores the private object after any nested call.
+ *
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_SUCCESS.
  */
-v_status_t vlib_system_create(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_system_create(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
     (void)major;
     (void)minor;
     (void)msg;
+    (void)row;
     return V_STATUS_SUCCESS;
 }
 
@@ -29,13 +33,15 @@ v_status_t vlib_system_create(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_SUCCESS.
  */
-v_status_t vlib_system_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_system_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
     (void)major;
     (void)minor;
     (void)msg;
+    (void)row;
     return V_STATUS_SUCCESS;
 }
 
@@ -45,29 +51,35 @@ v_status_t vlib_system_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_SUCCESS.
  */
-v_status_t vlib_system_set(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_system_set(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
     (void)major;
     (void)minor;
     (void)msg;
+    (void)row;
     return V_STATUS_SUCCESS;
 }
 
 /**
  * @brief Tear down a system object.
  *
+ * Delete frees it before returning success.
+ *
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_SUCCESS.
  */
-v_status_t vlib_system_delete(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_system_delete(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
     (void)major;
     (void)minor;
     (void)msg;
+    (void)row;
     return V_STATUS_SUCCESS;
 }
 
@@ -77,13 +89,16 @@ v_status_t vlib_system_delete(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_SUCCESS.
  */
-v_status_t vlib_system_subscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_system_subscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg,
+                                 struct vii_row *row)
 {
     (void)major;
     (void)minor;
     (void)msg;
+    (void)row;
     return V_STATUS_SUCCESS;
 }
 
@@ -93,13 +108,16 @@ v_status_t vlib_system_subscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_SUCCESS.
  */
-v_status_t vlib_system_unsubscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_system_unsubscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg,
+                                   struct vii_row *row)
 {
     (void)major;
     (void)minor;
     (void)msg;
+    (void)row;
     return V_STATUS_SUCCESS;
 }
 
@@ -109,12 +127,14 @@ v_status_t vlib_system_unsubscribe(vuint32_t major, vuint32_t minor, vi_msg_t *m
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_SUCCESS.
  */
-v_status_t vlib_system_notify(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_system_notify(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
     (void)major;
     (void)minor;
     (void)msg;
+    (void)row;
     return V_STATUS_SUCCESS;
 }

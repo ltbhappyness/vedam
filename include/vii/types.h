@@ -23,8 +23,12 @@ typedef enum _v_origin_t { V_ORIGIN_EXTERNAL = 0, V_ORIGIN_INTERNAL = 1 } v_orig
 
 /**
  * @brief Stable class identifiers used by dispatch and transports.
+ *
+ * A class loaded later passes V_CLASS_UNSPECIFIED and receives the next free local number.
  */
-typedef enum _v_class_id_t {
+typedef vuint32_t v_class_id_t;
+
+enum {
     V_CLASS_UNSPECIFIED = 0,
     V_CLASS_SYSTEM = 1, /**< The process system object. */
     V_CLASS_IDENTITY = 2, /**< Identity objects keyed by the caller object id. */
@@ -32,8 +36,7 @@ typedef enum _v_class_id_t {
     V_CLASS_SECURITY = 4, /**< The process security singleton. */
     V_CLASS_CONTRACT = 5, /**< A program that decides whether a command may be logged. */
     V_CLASS_PLUGIN = 6, /**< A program one node loads for itself and other nodes do not replay. */
-    V_CLASS_ID_MAX = 6
-} v_class_id_t;
+};
 
 /**
  * @brief Verb identifiers shared by VII and transport call paths.

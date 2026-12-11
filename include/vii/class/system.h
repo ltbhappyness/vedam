@@ -40,7 +40,8 @@ typedef enum _vii_system_attr_t {
      */
     VII_SYSTEM_ATTR_PROTOCOL_VERSION = 2,
     /**
-     * @brief Whether the process is starting, ready, degraded, draining, or dead. Pass value.ptr to a caller-owned vi_system_state_t.
+     * @brief Whether the process is starting, ready, degraded, draining, or dead. Pass value.ptr to
+     * a caller-owned vi_system_state_t.
      * @type vi_system_state_t
      * @kind STRUCT
      * @flags READ_ONLY | SUBSCRIBABLE
@@ -107,6 +108,10 @@ static const uint8_t vii_system_uuid[][VII_SYSTEM_UUID_MINOR_MAX + 1][16] = {
         },
     },
 };
+
+struct vii_class;
+
+extern struct vii_class vii_system_class;
 
 #ifdef __cplusplus
 }

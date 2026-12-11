@@ -9,9 +9,8 @@ set(GEN_TREE
     ${CMAKE_SOURCE_DIR}/include/api/vi/vedam.h
     ${CMAKE_SOURCE_DIR}/include/vii/types.h
     ${CMAKE_SOURCE_DIR}/include/vii/meta.h
-    ${CMAKE_SOURCE_DIR}/src/via/classes.c
+    ${CMAKE_SOURCE_DIR}/src/via/verb_rules.c
     ${CMAKE_SOURCE_DIR}/include/vti/class_uuid.h
-    ${CMAKE_SOURCE_DIR}/src/vta/class_uuid.c
     ${CMAKE_SOURCE_DIR}/src/vta/struct_codec.cc
     ${CMAKE_SOURCE_DIR}/proto/vedam/v1/types.proto
     ${CMAKE_SOURCE_DIR}/include/api/vti/vedam/v1/types.pb.cc
@@ -27,6 +26,7 @@ foreach(cls IN LISTS VEDAM_CLASSES)
         ${CMAKE_SOURCE_DIR}/include/api/vi/class/${cls}.h
         ${CMAKE_SOURCE_DIR}/include/vii/class/${cls}.h
         ${CMAKE_SOURCE_DIR}/src/va/${cls}.c
+        ${CMAKE_SOURCE_DIR}/src/via/${cls}.c
         ${CMAKE_SOURCE_DIR}/proto/vedam/${cls}/v1/${cls}.proto
         ${CMAKE_SOURCE_DIR}/include/api/vti/vedam/${cls}/v1/${cls}.pb.cc
         ${CMAKE_SOURCE_DIR}/include/api/vti/vedam/${cls}/v1/${cls}.pb.h
@@ -56,8 +56,8 @@ add_custom_command(
         ${CODEGEN}/templates/c/class_vi.h.j2
         ${CODEGEN}/templates/c/class_vii.h.j2
         ${CODEGEN}/templates/c/class_va.c.j2
+        ${CODEGEN}/templates/c/class_via.c.j2
         ${CODEGEN}/templates/c/class_uuid.h.j2
-        ${CODEGEN}/templates/c/class_uuid.c.j2
         ${CODEGEN}/templates/cxx/struct_codec.cc.j2
     COMMENT "Generating headers, va, via classes, proto, and vti into the source tree"
 )

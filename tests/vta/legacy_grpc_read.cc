@@ -16,6 +16,7 @@ extern "C" {
 #include "api/vti/vedam/system/v1/system.pb.h"
 #include "api/vti/vedam/v1/types.pb.h"
 #include "core/node.h"
+#include "vii/class.h"
 #include "vii/class/system.h"
 #include "vii/meta.h"
 #include "vti/codec.h"
@@ -276,8 +277,8 @@ namespace
 constexpr char kCommit[] = "0123456789abcdef0123456789abcdef01234567";
 constexpr vuint32_t kCommitLen = 40;
 
-/* A copy of the class table whose System get body fills values. */
-struct vii_class g_test_classes[V_CLASS_ID_MAX + 1];
+static const struct vii_class_ops *saved_ops;
+static struct vii_class_ops test_ops;
 
 /**
  * @brief Test-only System get body: fills the state and the commit text.
@@ -285,14 +286,16 @@ struct vii_class g_test_classes[V_CLASS_ID_MAX + 1];
  * @param[in]     major Vertical major
  * @param[in]     minor Vertical minor
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_SUCCESS, or the first attribute failure.
  */
-v_status_t test_system_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t test_system_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
     v_status_t first = V_STATUS_SUCCESS;
 
     (void)major;
     (void)minor;
+    (void)row;
     for (vuint32_t i = 0; i < msg->attr_count; i++) {
         v_attr_t *attr = &msg->attr_list[i];
         v_status_t st = V_STATUS_SUCCESS;
@@ -322,12 +325,20 @@ int start_http(uint16_t *port)
     const char *colon;
     unsigned long n;
 
+    struct vii_class *cls;
+
     if (vedam_init() != V_STATUS_SUCCESS) {
         return -1;
     }
-    std::memcpy(g_test_classes, vii_classes, sizeof(g_test_classes));
-    g_test_classes[V_CLASS_SYSTEM].body[V_VERB_GET] = test_system_get;
-    vedam_node()->classes = g_test_classes;
+    cls = vii_class_get(vedam_node(), V_CLASS_SYSTEM);
+    if (cls == nullptr || cls->ops == nullptr) {
+        vedam_deinit();
+        return -1;
+    }
+    saved_ops = cls->ops;
+    test_ops = *cls->ops;
+    test_ops.verb[V_VERB_GET] = test_system_get;
+    cls->ops = &test_ops;
 #if VEDAM_ENABLE_GRPC
     bound = vti_grpc_bound(remote_rx());
 #else
@@ -336,7 +347,9 @@ int start_http(uint16_t *port)
     colon = bound != nullptr ? std::strrchr(bound, ':') : nullptr;
     n = colon != nullptr ? std::strtoul(colon + 1, nullptr, 10) : 0;
     if (n == 0 || n > 65535ul || wait_tcp(static_cast<uint16_t>(n)) != 0) {
-        vedam_node()->classes = vii_classes;
+        if (saved_ops != nullptr) {
+            vii_class_get(vedam_node(), V_CLASS_SYSTEM)->ops = saved_ops;
+        }
         vedam_deinit();
         return -1;
     }
@@ -349,7 +362,10 @@ int start_http(uint16_t *port)
  */
 void stop_http()
 {
-    vedam_node()->classes = vii_classes;
+    if (saved_ops != nullptr && vedam_node() != nullptr) {
+        vii_class_get(vedam_node(), V_CLASS_SYSTEM)->ops = saved_ops;
+        saved_ops = nullptr;
+    }
     vedam_deinit();
 }
 

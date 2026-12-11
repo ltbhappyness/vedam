@@ -92,6 +92,10 @@ static const uint8_t vii_storage_uuid[][VII_STORAGE_UUID_MINOR_MAX + 1][16] = {
     },
 };
 
+struct vii_class;
+
+extern struct vii_class vii_storage_class;
+
 #ifdef __cplusplus
 }
 #endif

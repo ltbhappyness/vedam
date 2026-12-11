@@ -7,8 +7,9 @@
  */
 extern "C" {
 #include "core/node.h"
-#include "lock/store.h"
+#include "lock/lock.h"
 #include "platform/memory.h"
+#include "vii/class.h"
 #include "vii/class/system.h"
 #include "vii/dispatch.h"
 #include "vii/meta.h"
@@ -30,7 +31,7 @@ constexpr vuint32_t kScale = 32;
  */
 const struct vii_class *system_class()
 {
-    return &vii_classes[V_CLASS_SYSTEM];
+    return vii_class_get(g_vedam_node, V_CLASS_SYSTEM);
 }
 
 /**
@@ -63,17 +64,34 @@ class Via : public ::testing::Test
         vedam_t *node = static_cast<vedam_t *>(vplatform_calloc(1, sizeof(*node)));
 
         ASSERT_NE(node, nullptr);
-        node->classes = vii_classes;
-        ASSERT_EQ(vedam_lockdb_open(node), V_STATUS_SUCCESS);
         g_vedam_node = node;
+        ASSERT_EQ(vlock_group_open(&node->lock_group), V_STATUS_SUCCESS);
+        ASSERT_EQ(vii_maps_open(node), V_STATUS_SUCCESS);
+        ASSERT_EQ(vii_class_register_builtins(node), V_STATUS_SUCCESS);
+        ASSERT_EQ(vii_class_init_all(node), V_STATUS_SUCCESS);
+        {
+            vi_msg_t vim = {};
+            vii_msg_t call = system_call(V_ORIGIN_INTERNAL, V_VERB_CREATE, &vim);
+
+            ASSERT_EQ(vii_dispatch(&call), V_STATUS_SUCCESS);
+        }
     }
 
     void TearDown() override
     {
         vedam_t *node = g_vedam_node;
 
+        if (node != nullptr) {
+            vi_msg_t vim = {};
+            vii_msg_t call = system_call(V_ORIGIN_INTERNAL, V_VERB_DELETE, &vim);
+
+            (void)vii_dispatch(&call);
+            vii_class_deinit_all(node);
+            vii_maps_close(node);
+            vlock_group_close(node->lock_group);
+            vii_classes_free(node);
+        }
         g_vedam_node = nullptr;
-        vedam_lockdb_close(node);
         vplatform_free(node);
     }
 };
@@ -191,7 +209,7 @@ TEST_F(Via, VerbNegativeInternalVerbFromExternalOrigin)
     vi_msg_t msg = {};
     vii_msg_t call = system_call(V_ORIGIN_EXTERNAL, V_VERB_SET, &msg);
 
-    EXPECT_EQ(vii_verb(system_class(), &call), V_STATUS_NOT_IMPLEMENTED);
+    EXPECT_EQ(vii_verb(system_class(), &call, NULL), V_STATUS_NOT_IMPLEMENTED);
 }
 
 TEST_F(Via, VerbEmptyList)
@@ -199,7 +217,7 @@ TEST_F(Via, VerbEmptyList)
     vi_msg_t msg = {};
     vii_msg_t call = system_call(V_ORIGIN_EXTERNAL, V_VERB_GET, &msg);
 
-    EXPECT_EQ(vii_verb(system_class(), &call), V_STATUS_SUCCESS);
+    EXPECT_EQ(vii_verb(system_class(), &call, NULL), V_STATUS_SUCCESS);
 }
 
 TEST_F(Via, VerbNegativeCountWithoutLists)
@@ -208,7 +226,7 @@ TEST_F(Via, VerbNegativeCountWithoutLists)
     vii_msg_t call = system_call(V_ORIGIN_EXTERNAL, V_VERB_GET, &msg);
 
     msg.attr_count = 1;
-    EXPECT_EQ(vii_verb(system_class(), &call), V_STATUS_INVALID_PARAMETER);
+    EXPECT_EQ(vii_verb(system_class(), &call, NULL), V_STATUS_INVALID_PARAMETER);
 }
 
 TEST_F(Via, VerbCornerDuplicateIdsKeepTheLast)
@@ -226,7 +244,7 @@ TEST_F(Via, VerbCornerDuplicateIdsKeepTheLast)
     msg.attr_count = 3;
     msg.attr_list = attrs;
     msg.status_list = statuses;
-    EXPECT_EQ(vii_verb(system_class(), &call), V_STATUS_SUCCESS);
+    EXPECT_EQ(vii_verb(system_class(), &call, NULL), V_STATUS_SUCCESS);
     ASSERT_EQ(msg.attr_count, 2u);
     EXPECT_EQ(attrs[0].id, static_cast<v_attr_id_t>(VII_SYSTEM_ATTR_PROTOCOL_VERSION));
     EXPECT_EQ(attrs[1].id, static_cast<v_attr_id_t>(VII_SYSTEM_ATTR_NODE_PROFILE));
@@ -267,33 +285,26 @@ TEST_F(Via, DispatchNegativeNullMessage)
     EXPECT_EQ(vii_dispatch(&call), V_STATUS_INVALID_PARAMETER);
 }
 
-TEST_F(Via, DispatchNegativeClassOutOfRangeIsRefusedByTheLock)
+TEST_F(Via, DispatchNegativeClassOutOfRangeIsRefused)
 {
-#if !VEDAM_ENABLE_WWLOCK
-    GTEST_SKIP() << "wwlock disabled in this defconfig";
-#else
     vi_msg_t msg = {};
     vii_msg_t call = system_call(V_ORIGIN_EXTERNAL, V_VERB_GET, &msg);
 
     call.class_id = V_CLASS_UNSPECIFIED;
-    EXPECT_EQ(vii_dispatch(&call), V_STATUS_INVALID_PARAMETER);
-    call.class_id = static_cast<v_class_id_t>(V_CLASS_ID_MAX + 1);
-    EXPECT_EQ(vii_dispatch(&call), V_STATUS_INVALID_PARAMETER);
-#endif
+    EXPECT_EQ(vii_dispatch(&call), V_STATUS_NOT_IMPLEMENTED);
+    call.class_id = 99;
+    EXPECT_EQ(vii_dispatch(&call), V_STATUS_NOT_IMPLEMENTED);
 }
 
-TEST_F(Via, DispatchCornerClassOutOfRangeWithoutLockMap)
+TEST_F(Via, DispatchCornerMissingSlotIsNotImplemented)
 {
     vi_msg_t msg = {};
     vii_msg_t call = system_call(V_ORIGIN_EXTERNAL, V_VERB_GET, &msg);
-    struct vedam_lockdb *locks = g_vedam_node->locks;
 
-    g_vedam_node->locks = nullptr;
     call.class_id = V_CLASS_UNSPECIFIED;
     EXPECT_EQ(vii_dispatch(&call), V_STATUS_NOT_IMPLEMENTED);
-    call.class_id = static_cast<v_class_id_t>(V_CLASS_ID_MAX + 1);
+    call.class_id = 99;
     EXPECT_EQ(vii_dispatch(&call), V_STATUS_NOT_IMPLEMENTED);
-    g_vedam_node->locks = locks;
 }
 
 TEST_F(Via, DispatchBoundsVerbCount)
@@ -339,7 +350,8 @@ enum {
 struct TestClass {
     vint32_t values[3];
     struct vii_attr_meta attrs[3];
-    vuint8_t by_id[kTestIdMax + 1];
+    vuint32_t by_id[kTestIdMax + 1];
+    struct vii_contract contract;
     struct vii_class cls;
 };
 
@@ -376,10 +388,11 @@ void make_test_class(TestClass *t)
     t->by_id[kListId] = 1;
     t->by_id[kTextId] = 2;
     t->by_id[kU64Id] = 3;
-    t->cls.attr_by_id = t->by_id;
-    t->cls.attrs = t->attrs;
-    t->cls.attr_id_max = kTestIdMax;
-    t->cls.attr_count = 3;
+    t->contract.attr_by_id = t->by_id;
+    t->contract.attrs = t->attrs;
+    t->contract.attr_id_max = kTestIdMax;
+    t->contract.attr_count = 3;
+    t->cls.contract = &t->contract;
 }
 
 /**
@@ -502,12 +515,14 @@ TEST_F(Via, LookupBounds)
     const struct vii_class *cls = system_class();
     const struct vii_attr_meta *m;
 
+    ASSERT_NE(cls, nullptr);
+    ASSERT_NE(cls->contract, nullptr);
     EXPECT_EQ(vii_attr_lookup(cls, 0), nullptr);
-    m = vii_attr_lookup(cls, cls->attr_id_max);
+    m = vii_attr_lookup(cls, cls->contract->attr_id_max);
     ASSERT_NE(m, nullptr);
-    EXPECT_EQ(m->id, cls->attr_id_max);
-    EXPECT_EQ(vii_attr_lookup(cls, cls->attr_id_max + 1), nullptr);
-    EXPECT_EQ(vii_attr_lookup(&vii_classes[V_CLASS_UNSPECIFIED], 1), nullptr);
+    EXPECT_EQ(m->id, cls->contract->attr_id_max);
+    EXPECT_EQ(vii_attr_lookup(cls, cls->contract->attr_id_max + 1), nullptr);
+    EXPECT_EQ(vii_attr_lookup(nullptr, 1), nullptr);
 }
 
 } // namespace

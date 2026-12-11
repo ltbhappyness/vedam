@@ -30,12 +30,7 @@ typedef vuint32_t v_attr_id_t;
  */
 typedef enum _v_status_t {
 {% for item in status_rows %}
-{% if item.split %}
-    {{ item.ident }} =
-        {{ item.value }}, /**< {{ item.comment }} */
-{% else %}
-    {{ item.ident }} = {{ item.value }}, /**< {{ item.comment }} */
-{% endif %}
+{{ c_enumerator(item.ident, item.value, item.comment) }}
 {% endfor %}
 } v_status_t;
 

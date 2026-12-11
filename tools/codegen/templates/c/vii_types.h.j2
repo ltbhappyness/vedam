@@ -15,14 +15,17 @@ typedef enum _v_origin_t { V_ORIGIN_EXTERNAL = 0, V_ORIGIN_INTERNAL = 1 } v_orig
 
 /**
  * @brief Stable class identifiers used by dispatch and transports.
+ *
+ * A class loaded later passes V_CLASS_UNSPECIFIED and receives the next free local number.
  */
-typedef enum _v_class_id_t {
+typedef vuint32_t v_class_id_t;
+
+enum {
     V_CLASS_UNSPECIFIED = 0,
 {% for c in api_classes %}
     V_CLASS_{{ c.name }} = {{ c.id }}, /**< {{ c.comment }} */
 {% endfor %}
-    V_CLASS_ID_MAX = {{ class_id_max }}
-} v_class_id_t;
+};
 
 /**
  * @brief Verb identifiers shared by VII and transport call paths.

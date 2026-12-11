@@ -8,7 +8,8 @@
 #ifndef VEDAM_NODE_H
 #define VEDAM_NODE_H
 
-#include "lock/store.h"
+#include "lock/lock.h"
+#include "vii/dispatch.h"
 #include "vti/link.h"
 #include "vti/vti.h"
 
@@ -18,7 +19,6 @@
 extern "C" {
 #endif
 
-struct vedam_lockdb;
 struct vds_hash;
 struct vii_class;
 
@@ -31,8 +31,12 @@ struct vii_class;
  * that opened a sender closes it. @p uuid_map maps a 16-byte vertical id to
  * class index, major, and minor for IPC. @p service_map maps a gRPC service
  * name the same way for remote. @p uuid_hits and @p service_hits hold the
- * values allocated with those maps. @p classes is the class table, indexed
- * by class id. @p log and @p trace are the two queues opened by vedam_init.
+ * values allocated with those maps. @p classes is the growable class list,
+ * indexed by class id, with @p class_cap slots. @p next_class_seq is the next
+ * registration number. The first add starts it at one. Only initialization
+ * writes it, before the first call. @p lock_group is the shared
+ * Wait-Die ticket counter, or NULL when this build has no Wait-Die locks.
+ * @p log and @p trace are the two queues opened by vedam_init.
  * Each instance holds its own threshold. The log default is warning. The
  * trace default is info.
  */
@@ -40,12 +44,14 @@ typedef struct vlog vlog_t;
 
 typedef struct vedam_node {
     struct vti_link link[VTI_LINK_COUNT];
-    struct vedam_lockdb *locks;
+    vlock_group_t *lock_group;
     struct vds_hash *uuid_map;
     void *uuid_hits;
     struct vds_hash *service_map;
     void *service_hits;
-    const struct vii_class *classes;
+    struct vii_class **classes;
+    vuint32_t class_cap;
+    vuint32_t next_class_seq;
     vlog_t *log;
     vlog_t *trace;
 } vedam_t;
@@ -84,7 +90,7 @@ static inline v_status_t vedam_node_call(vti_desc_t *desc, vii_msg_t *msg)
     if (desc == NULL || desc->ops == NULL || desc->ops->call == NULL || msg == NULL) {
         return V_STATUS_INVALID_PARAMETER;
     }
-    if (desc->link != VTI_LINK_LOCAL && vedam_lock_in_attempt()) {
+    if (desc->link != VTI_LINK_LOCAL && vii_in_attempt()) {
         return V_STATUS_FAILED_PRECONDITION;
     }
     return desc->ops->call(desc, msg);

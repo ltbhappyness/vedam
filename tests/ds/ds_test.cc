@@ -6,6 +6,7 @@
  * An application that only calls Vedam keeps its own license. See LICENSE.
  */
 extern "C" {
+#include "ds/hash.h"
 #include "ds/hashkv.h"
 #include "ds/index.h"
 #include "ds/list.h"
@@ -166,6 +167,28 @@ TEST(DsIndex, GrowPastInitialCapacity)
     ASSERT_EQ(vds_index_del(index, 5), V_STATUS_SUCCESS);
     EXPECT_EQ(vds_index_get(index, 5, &got), V_STATUS_ITEM_NOT_FOUND);
     vds_index_destroy(index);
+}
+
+TEST(DsHash, EmptyKeyBesideAKey)
+{
+    vds_hash_t *table = nullptr;
+    int empty = 1;
+    int other = 2;
+    void *got = nullptr;
+
+    ASSERT_EQ(vds_hash_create(&table, 8), V_STATUS_SUCCESS);
+    ASSERT_EQ(vds_hash_set(table, "key", 3, &other), V_STATUS_SUCCESS);
+    ASSERT_EQ(vds_hash_set(table, nullptr, 0, &empty), V_STATUS_SUCCESS);
+    ASSERT_EQ(vds_hash_get(table, nullptr, 0, &got), V_STATUS_SUCCESS);
+    EXPECT_EQ(got, &empty);
+    ASSERT_EQ(vds_hash_get(table, "key", 3, &got), V_STATUS_SUCCESS);
+    EXPECT_EQ(got, &other);
+    ASSERT_EQ(vds_hash_del(table, nullptr, 0), V_STATUS_SUCCESS);
+    EXPECT_EQ(vds_hash_get(table, nullptr, 0, &got), V_STATUS_ITEM_NOT_FOUND);
+    ASSERT_EQ(vds_hash_get(table, "key", 3, &got), V_STATUS_SUCCESS);
+    EXPECT_EQ(got, &other);
+    ASSERT_EQ(vds_hash_del(table, "key", 3), V_STATUS_SUCCESS);
+    vds_hash_destroy(table);
 }
 
 TEST(DsHashKv, ReplaceDeleteAndScale)

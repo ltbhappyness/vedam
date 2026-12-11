@@ -15,13 +15,16 @@
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_IMPLEMENTED.
  */
-static v_status_t plugin_unimplemented(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+static v_status_t plugin_unimplemented(vuint32_t major, vuint32_t minor, vi_msg_t *msg,
+                                       struct vii_row *row)
 {
     (void)major;
     (void)minor;
     (void)msg;
+    (void)row;
     return V_STATUS_NOT_IMPLEMENTED;
 }
 
@@ -30,14 +33,17 @@ static v_status_t plugin_unimplemented(vuint32_t major, vuint32_t minor, vi_msg_
  *
  * The call does not load a program.
  *
+ * A later create stores the private object after any nested call.
+ *
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_IMPLEMENTED.
  */
-v_status_t vlib_plugin_create(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_create(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
-    return plugin_unimplemented(major, minor, msg);
+    return plugin_unimplemented(major, minor, msg, row);
 }
 
 /**
@@ -48,11 +54,12 @@ v_status_t vlib_plugin_create(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_IMPLEMENTED.
  */
-v_status_t vlib_plugin_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
-    return plugin_unimplemented(major, minor, msg);
+    return plugin_unimplemented(major, minor, msg, row);
 }
 
 /**
@@ -63,11 +70,12 @@ v_status_t vlib_plugin_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_IMPLEMENTED.
  */
-v_status_t vlib_plugin_set(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_set(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
-    return plugin_unimplemented(major, minor, msg);
+    return plugin_unimplemented(major, minor, msg, row);
 }
 
 /**
@@ -75,14 +83,17 @@ v_status_t vlib_plugin_set(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
  *
  * The call does not load a program.
  *
+ * Delete frees it before returning success.
+ *
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_IMPLEMENTED.
  */
-v_status_t vlib_plugin_delete(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_delete(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
-    return plugin_unimplemented(major, minor, msg);
+    return plugin_unimplemented(major, minor, msg, row);
 }
 
 /**
@@ -93,11 +104,13 @@ v_status_t vlib_plugin_delete(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_IMPLEMENTED.
  */
-v_status_t vlib_plugin_subscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_subscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg,
+                                 struct vii_row *row)
 {
-    return plugin_unimplemented(major, minor, msg);
+    return plugin_unimplemented(major, minor, msg, row);
 }
 
 /**
@@ -108,11 +121,13 @@ v_status_t vlib_plugin_subscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_IMPLEMENTED.
  */
-v_status_t vlib_plugin_unsubscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_unsubscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg,
+                                   struct vii_row *row)
 {
-    return plugin_unimplemented(major, minor, msg);
+    return plugin_unimplemented(major, minor, msg, row);
 }
 
 /**
@@ -123,11 +138,12 @@ v_status_t vlib_plugin_unsubscribe(vuint32_t major, vuint32_t minor, vi_msg_t *m
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_IMPLEMENTED.
  */
-v_status_t vlib_plugin_notify(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_notify(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
-    return plugin_unimplemented(major, minor, msg);
+    return plugin_unimplemented(major, minor, msg, row);
 }
 
 #else
@@ -138,27 +154,33 @@ v_status_t vlib_plugin_notify(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_SUPPORTED.
  */
-static v_status_t plugin_unsupported(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+static v_status_t plugin_unsupported(vuint32_t major, vuint32_t minor, vi_msg_t *msg,
+                                     struct vii_row *row)
 {
     (void)major;
     (void)minor;
     (void)msg;
+    (void)row;
     return V_STATUS_NOT_SUPPORTED;
 }
 
 /**
  * @brief Bring up a plugin object from an internal attribute list.
  *
+ * A later create stores the private object after any nested call.
+ *
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_SUPPORTED.
  */
-v_status_t vlib_plugin_create(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_create(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
-    return plugin_unsupported(major, minor, msg);
+    return plugin_unsupported(major, minor, msg, row);
 }
 
 /**
@@ -167,11 +189,12 @@ v_status_t vlib_plugin_create(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_SUPPORTED.
  */
-v_status_t vlib_plugin_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
-    return plugin_unsupported(major, minor, msg);
+    return plugin_unsupported(major, minor, msg, row);
 }
 
 /**
@@ -180,24 +203,28 @@ v_status_t vlib_plugin_get(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_SUPPORTED.
  */
-v_status_t vlib_plugin_set(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_set(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
-    return plugin_unsupported(major, minor, msg);
+    return plugin_unsupported(major, minor, msg, row);
 }
 
 /**
  * @brief Tear down a plugin object.
  *
+ * Delete frees it before returning success.
+ *
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_SUPPORTED.
  */
-v_status_t vlib_plugin_delete(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_delete(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
-    return plugin_unsupported(major, minor, msg);
+    return plugin_unsupported(major, minor, msg, row);
 }
 
 /**
@@ -206,11 +233,13 @@ v_status_t vlib_plugin_delete(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_SUPPORTED.
  */
-v_status_t vlib_plugin_subscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_subscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg,
+                                 struct vii_row *row)
 {
-    return plugin_unsupported(major, minor, msg);
+    return plugin_unsupported(major, minor, msg, row);
 }
 
 /**
@@ -219,11 +248,13 @@ v_status_t vlib_plugin_subscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_SUPPORTED.
  */
-v_status_t vlib_plugin_unsubscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_unsubscribe(vuint32_t major, vuint32_t minor, vi_msg_t *msg,
+                                   struct vii_row *row)
 {
-    return plugin_unsupported(major, minor, msg);
+    return plugin_unsupported(major, minor, msg, row);
 }
 
 /**
@@ -232,11 +263,12 @@ v_status_t vlib_plugin_unsubscribe(vuint32_t major, vuint32_t minor, vi_msg_t *m
  * @param[in]     major Vertical major from the UUID line
  * @param[in]     minor Vertical minor from the UUID line
  * @param[in,out] msg   Call message
+ * @param[in]     row   Object row
  * @return V_STATUS_NOT_SUPPORTED.
  */
-v_status_t vlib_plugin_notify(vuint32_t major, vuint32_t minor, vi_msg_t *msg)
+v_status_t vlib_plugin_notify(vuint32_t major, vuint32_t minor, vi_msg_t *msg, struct vii_row *row)
 {
-    return plugin_unsupported(major, minor, msg);
+    return plugin_unsupported(major, minor, msg, row);
 }
 
 #endif /* VEDAM_ENABLE_PLUGIN */

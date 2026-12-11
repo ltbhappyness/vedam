@@ -7,7 +7,6 @@
 *.a
 *.so
 *.dylib
-compile_commands.json
 .cache/
 cmake-build-*/
 __pycache__/

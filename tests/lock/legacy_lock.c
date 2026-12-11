@@ -13,7 +13,6 @@
 #include "api/vi/class/system.h"
 #include "api/vi/vedam.h"
 #include "core/node.h"
-#include "lock/store.h"
 #include "vii/class/identity.h"
 #include "vii/class/storage.h"
 #include "vii/dispatch.h"
@@ -47,49 +46,23 @@ struct cross {
     v_status_t status;
 };
 
-static v_status_t cross_body(void *user)
+static v_status_t internal_create(v_class_id_t id, vuint32_t major, vuint32_t minor,
+                                  const char *key)
 {
-    struct cross *cross = (struct cross *)user;
-    vuint32_t major;
-    vuint32_t minor;
-    v_attr_t attr;
-    v_status_t st;
+    vi_msg_t vim;
+    vii_msg_t call;
 
-    memset(&attr, 0, sizeof(attr));
-    attr.id = 1;
-    if (cross->other == V_CLASS_IDENTITY) {
-        major = VII_IDENTITY_MAJOR;
-        minor = VII_IDENTITY_MINOR;
-    } else {
-        major = VII_STORAGE_MAJOR;
-        minor = VII_STORAGE_MINOR;
-    }
-    atomic_fetch_add_explicit(cross->arrived, 1, memory_order_release);
-    while (atomic_load_explicit(cross->arrived, memory_order_acquire) < 2) {
-        sched_yield();
-    }
-    {
-        vi_msg_t vim;
-        vii_msg_t call;
-        v_status_t status;
-
-        memset(&status, 0, sizeof(status));
-        memset(&vim, 0, sizeof(vim));
-        memset(&call, 0, sizeof(call));
-        vim.key = cross->other_key;
-        vim.key_len = cross->other_key_len;
-        vim.attr_count = 1;
-        vim.attr_list = &attr;
-        vim.status_list = &status;
-        call.class_id = cross->other;
-        call.origin = V_ORIGIN_INTERNAL;
-        call.verb = V_VERB_SET;
-        call.major = major;
-        call.minor = minor;
-        call.msg = &vim;
-        st = vii_dispatch(&call);
-    }
-    return st;
+    memset(&vim, 0, sizeof(vim));
+    memset(&call, 0, sizeof(call));
+    vim.key = key;
+    vim.key_len = key == NULL ? 0 : (vuint32_t)strlen(key);
+    call.class_id = id;
+    call.origin = V_ORIGIN_INTERNAL;
+    call.verb = V_VERB_CREATE;
+    call.major = major;
+    call.minor = minor;
+    call.msg = &vim;
+    return vii_dispatch(&call);
 }
 
 static void *cross_thread(void *raw)
@@ -103,8 +76,25 @@ static void *cross_thread(void *raw)
     memset(&status, 0, sizeof(status));
     attr.id = 1;
     mine = cross->other == V_CLASS_STORAGE ? V_CLASS_IDENTITY : V_CLASS_STORAGE;
-    cross->status = vedam_lock_invoke(mine, cross->mine_key, cross->mine_key_len, V_VERB_SET,
-                                      V_ORIGIN_INTERNAL, 1, &attr, &status, cross_body, cross);
+    {
+        vi_msg_t vim;
+        vii_msg_t call;
+
+        memset(&vim, 0, sizeof(vim));
+        memset(&call, 0, sizeof(call));
+        vim.key = cross->mine_key;
+        vim.key_len = cross->mine_key_len;
+        vim.attr_count = 1;
+        vim.attr_list = &attr;
+        vim.status_list = &status;
+        call.class_id = mine;
+        call.origin = V_ORIGIN_INTERNAL;
+        call.verb = V_VERB_SET;
+        call.major = mine == V_CLASS_IDENTITY ? VII_IDENTITY_MAJOR : VII_STORAGE_MAJOR;
+        call.minor = mine == V_CLASS_IDENTITY ? VII_IDENTITY_MINOR : VII_STORAGE_MINOR;
+        call.msg = &vim;
+        cross->status = vii_dispatch(&call);
+    }
     return NULL;
 }
 
@@ -123,6 +113,18 @@ static int test_two_classes(void)
     rc = vedam_init();
     if (rc != V_STATUS_SUCCESS) {
         fprintf(stderr, "init %d\n", (int)rc);
+        return 1;
+    }
+    rc = internal_create(V_CLASS_IDENTITY, VII_IDENTITY_MAJOR, VII_IDENTITY_MINOR, ka);
+    if (rc != V_STATUS_SUCCESS) {
+        fprintf(stderr, "identity create %d\n", (int)rc);
+        vedam_deinit();
+        return 1;
+    }
+    rc = internal_create(V_CLASS_STORAGE, VII_STORAGE_MAJOR, VII_STORAGE_MINOR, kb);
+    if (rc != V_STATUS_SUCCESS) {
+        fprintf(stderr, "storage create %d\n", (int)rc);
+        vedam_deinit();
         return 1;
     }
     a.other = V_CLASS_STORAGE;

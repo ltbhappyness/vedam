@@ -38,8 +38,8 @@ typedef vuint32_t v_attr_id_t;
  */
 typedef enum _v_status_t {
     V_STATUS_SUCCESS = 0, /**< The call completed and any output buffers are valid. */
-    V_STATUS_FAILURE =
-        -1, /**< The call failed for a reason not covered by a more specific code. Discard outputs. */
+    V_STATUS_FAILURE = -1, /**< The call failed for a reason not covered by a more specific code.
+                              Discard outputs. */
     V_STATUS_NOT_SUPPORTED =
         -2, /**< This build or origin does not support the verb or attribute. Discard outputs. */
     V_STATUS_NO_MEMORY =
@@ -48,8 +48,8 @@ typedef enum _v_status_t {
         -4, /**< A pointer, count, or length is not usable. Fix the arguments and retry. */
     V_STATUS_ITEM_ALREADY_EXISTS = -5, /**< Create was asked for an object that already exists. */
     V_STATUS_ITEM_NOT_FOUND = -6, /**< Read, set, or delete named an object that does not exist. */
-    V_STATUS_BUFFER_OVERFLOW =
-        -7, /**< A caller-supplied buffer is too small. The needed length is written when the type allows it. */
+    V_STATUS_BUFFER_OVERFLOW = -7, /**< A caller-supplied buffer is too small. The needed length is
+                                      written when the type allows it. */
     V_STATUS_MANDATORY_ATTR_MISSING =
         -8, /**< Create lacked an attribute that must be present. Add it and retry. */
     V_STATUS_UNINITIALIZED =
@@ -66,16 +66,19 @@ typedef enum _v_status_t {
         -15, /**< Delete or set cannot proceed while another call holds the object. */
     V_STATUS_TRY_AGAIN = -16, /**< The caller may retry or stop. */
     V_STATUS_BUFFER_FULL = -17, /**< The ring has no free record. */
-    V_STATUS_INVALID_ATTR_VALUE_0 =
-        -100, /**< An attribute value is not valid. Add the zero-based index of that attribute in the list to this code. */
+    V_STATUS_INVALID_ATTR_VALUE_0 = -100, /**< An attribute value is not valid. Add the zero-based
+                                             index of that attribute in the list to this code. */
     V_STATUS_ATTR_NOT_IMPLEMENTED_0 =
-        -200, /**< An attribute id is known but not implemented. Add the zero-based index of that attribute in the list to this code. */
+        -200, /**< An attribute id is known but not implemented. Add the zero-based index of that
+                 attribute in the list to this code. */
     V_STATUS_UNKNOWN_ATTRIBUTE_0 =
-        -300, /**< An attribute id is not defined for this class. Add the zero-based index of that attribute in the list to this code. */
+        -300, /**< An attribute id is not defined for this class. Add the zero-based index of that
+                 attribute in the list to this code. */
     V_STATUS_ATTR_NOT_SUPPORTED_0 =
-        -400, /**< The origin may not use this attribute on this verb. Add the zero-based index of that attribute in the list to this code. */
-    V_STATUS_INVALID_ATTR_ID_0 =
-        -500, /**< An attribute id is out of range. Add the zero-based index of that attribute in the list to this code. */
+        -400, /**< The origin may not use this attribute on this verb. Add the zero-based index of
+                 that attribute in the list to this code. */
+    V_STATUS_INVALID_ATTR_ID_0 = -500, /**< An attribute id is out of range. Add the zero-based
+                                          index of that attribute in the list to this code. */
 } v_status_t;
 
 /**

@@ -5,84 +5,96 @@
  * A changed copy of Vedam is not called Vedam.
  * An application that only calls Vedam keeps its own license. See LICENSE.
  */
-#include "lock/store.h"
-
-#include "core/node.h"
+#include "lock/lock.h"
 
 /**
- * @brief Leave the lock map empty.
+ * One lock group for a build that does not wait.
  *
- * @param[in,out] node Node allocated by vedam_init
- * @return V_STATUS_SUCCESS, or V_STATUS_INVALID_PARAMETER when @p node has no class table.
+ * vlock_group_open returns this object. Close does not free it.
  */
-v_status_t vedam_lockdb_open(struct vedam_node *node)
+static struct vlock_group {
+    /* Keeps the object addressable. */
+    int unused;
+} nolock_group;
+
+/**
+ * @brief Return the lockless group's address.
+ *
+ * @param[out] group Receives the group
+ * @return V_STATUS_SUCCESS or V_STATUS_INVALID_PARAMETER.
+ */
+v_status_t vlock_group_open(vlock_group_t **group)
 {
-    if (node == NULL || node->classes == NULL) {
+    if (group == NULL) {
         return V_STATUS_INVALID_PARAMETER;
     }
+    *group = &nolock_group;
     return V_STATUS_SUCCESS;
 }
 
 /**
- * @brief Release nothing. This build does not allocate a lock map.
+ * @brief Do nothing. The lockless group is not allocated.
  *
- * @param[in,out] node Node whose lock map would be open
+ * @param[in] group Group from vlock_group_open
  */
-void vedam_lockdb_close(struct vedam_node *node)
+void vlock_group_close(vlock_group_t *group)
 {
-    (void)node;
+    (void)group;
 }
 
 /**
- * @brief Report that this thread holds no Wait-Die attempt.
+ * @brief Report success and no lock object.
  *
- * @return 0.
- */
-int vedam_lock_in_attempt(void)
-{
-    return 0;
-}
-
-/**
- * @brief Report that no lock object was allocated.
+ * This build has one thread. Attribute flags need no Wait-Die lock.
  *
- * @return 0.
+ * @param[out] lock  Receives NULL
+ * @param[in]  group Unused
+ * @return V_STATUS_SUCCESS or V_STATUS_INVALID_PARAMETER.
  */
-unsigned long vedam_lock_object_misses(void)
+v_status_t vlock_create(vlock_t **lock, vlock_group_t *group)
 {
-    return 0;
-}
-
-/**
- * @brief Run @p body directly.
- *
- * @param[in]     class_id    Unused
- * @param[in]     key         Unused
- * @param[in]     key_len     Unused
- * @param[in]     verb        Unused
- * @param[in]     origin      Unused
- * @param[in]     attr_count  Unused
- * @param[in,out] attr_list   Unused
- * @param[out]    status_list Unused
- * @param[in]     body        Class body
- * @param[in]     user        Pointer passed to @p body
- * @return The body status, or V_STATUS_INVALID_PARAMETER when @p body is NULL.
- */
-v_status_t vedam_lock_invoke(v_class_id_t class_id, const void *key, vuint32_t key_len,
-                             v_verb_t verb, v_origin_t origin, vuint32_t attr_count,
-                             v_attr_t *attr_list, v_status_t *status_list, vedam_lock_body_fn body,
-                             void *user)
-{
-    (void)class_id;
-    (void)key;
-    (void)key_len;
-    (void)verb;
-    (void)origin;
-    (void)attr_count;
-    (void)attr_list;
-    (void)status_list;
-    if (body == NULL) {
+    (void)group;
+    if (lock == NULL) {
         return V_STATUS_INVALID_PARAMETER;
     }
-    return body(user);
+    *lock = NULL;
+    return V_STATUS_SUCCESS;
+}
+
+/**
+ * @brief Do nothing. There is no lock object to free.
+ *
+ * @param[in] lock Unused
+ * @return V_STATUS_SUCCESS.
+ */
+v_status_t vlock_destroy(vlock_t *lock)
+{
+    (void)lock;
+    return V_STATUS_SUCCESS;
+}
+
+/**
+ * @brief Report the lock held. This build does not wait.
+ *
+ * @param[in,out] lock      Unused
+ * @param[in]     exclusive Unused
+ * @return VLOCK_HELD.
+ */
+int vlock_acquire(vlock_t *lock, int exclusive)
+{
+    (void)lock;
+    (void)exclusive;
+    return VLOCK_HELD;
+}
+
+/**
+ * @brief Do nothing. This build records no hold.
+ *
+ * @param[in,out] lock Unused
+ * @return V_STATUS_SUCCESS.
+ */
+v_status_t vlock_release(vlock_t *lock)
+{
+    (void)lock;
+    return V_STATUS_SUCCESS;
 }

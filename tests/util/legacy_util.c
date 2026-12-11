@@ -8,7 +8,9 @@
  * Lightweight helpers that do not need a live System singleton.
  */
 #include "api/vi/class/system.h"
+#include "core/node.h"
 #include "util/attr.h"
+#include "vii/class.h"
 #include "vii/class/system.h"
 #include "vii/meta.h"
 
@@ -40,7 +42,14 @@ static v_status_t system_verb(v_origin_t origin, v_verb_t verb, vi_msg_t *vim)
     call.major = VII_SYSTEM_MAJOR;
     call.minor = VII_SYSTEM_MINOR;
     call.msg = vim;
-    return vii_verb(&vii_classes[V_CLASS_SYSTEM], &call);
+    {
+        struct vii_class *cls = vii_class_get(vedam_node(), V_CLASS_SYSTEM);
+
+        if (cls == NULL) {
+            return V_STATUS_NOT_IMPLEMENTED;
+        }
+        return vii_verb(cls, &call, NULL);
+    }
 }
 
 static int test_attr_collapse(void)
@@ -78,8 +87,8 @@ static int test_via_before_init(void)
 
     memset(&vim, 0, sizeof(vim));
     rc = system_verb(V_ORIGIN_INTERNAL, V_VERB_CREATE, &vim);
-    if (rc != V_STATUS_SUCCESS) {
-        fprintf(stderr, "via create stub %d\n", (int)rc);
+    if (rc != V_STATUS_NOT_IMPLEMENTED) {
+        fprintf(stderr, "via before init %d\n", (int)rc);
         return 1;
     }
     return 0;
