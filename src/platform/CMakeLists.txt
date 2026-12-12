@@ -7,7 +7,8 @@ set(vedam_platform_sources
     posix/process.c
     posix/futex.c
     posix/wait.c
+    posix/dl.c
 )
 
 vedam_module(vedam_platform ${vedam_platform_sources})
-target_link_libraries(vedam_platform PUBLIC Threads::Threads rt)
+target_link_libraries(vedam_platform PUBLIC Threads::Threads rt ${CMAKE_DL_LIBS})

@@ -1,0 +1,39 @@
+{{ generated_c }}
+#include "init_params.h"
+#include "params/desc.h"
+
+#include <stddef.h>
+
+{% for values in init_schema.value_lists %}
+static const char *const {{ values.name }}[] = {
+{% for item in values["items"] %}
+    {{ '"' ~ item ~ '"' }},
+{% endfor %}
+    NULL,
+};
+
+{% endfor %}
+{% for block in init_schema.blocks %}
+static const vparam_descriptor_t {{ block.name }}[] = {
+{% for row in block.rows %}
+{{ row }},
+{% endfor %}
+};
+
+{% endfor %}
+static const vparam_descriptor_t init_params_root = {{ init_schema.root_row }};
+
+/**
+ * @brief Fill @p out from the file @p path, or from defaults when @p path is NULL.
+ *
+ * @param[in]  path File path, or NULL.
+ * @param[out] out  Settings to fill.
+ * @return V_STATUS_SUCCESS, V_STATUS_NO_MEMORY, or V_STATUS_INVALID_PARAMETER.
+ */
+v_status_t core_load_init_params(const char *path, struct init_params *out)
+{
+    if (out == NULL) {
+        return V_STATUS_INVALID_PARAMETER;
+    }
+    return vparam_load_params(path, &init_params_root, out);
+}

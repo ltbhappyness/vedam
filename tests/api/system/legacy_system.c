@@ -65,7 +65,7 @@ static int test_origin_gates(void)
         return fail("external create", rc);
     }
 
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     if (rc != V_STATUS_SUCCESS) {
         return fail("init for origin", rc);
     }
@@ -195,12 +195,12 @@ static int test_public_get(void)
         return fail("get before init", rc);
     }
 
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     if (rc != V_STATUS_SUCCESS) {
         return fail("init", rc);
     }
 
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     if (rc != V_STATUS_ITEM_ALREADY_EXISTS) {
         vedam_deinit();
         return fail("second init", rc);
@@ -275,7 +275,7 @@ static int test_via_rejects(void)
     vi_msg_t vim;
     v_status_t rc;
 
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     if (rc != V_STATUS_SUCCESS) {
         return fail("init for via", rc);
     }

@@ -737,23 +737,6 @@ extern "C" void vti_codec_ws_destroy(vti_codec_ws_t *ws)
 }
 
 /**
- * @brief Map a library status to a grpc-web digit string.
- *
- * @param[in] st Library status
- * @return Static digit string for the HTTP trailer.
- */
-extern "C" const char *vti_codec_grpc_digits(v_status_t st)
-{
-    if (st == V_STATUS_SUCCESS) {
-        return "0";
-    }
-    if (st == V_STATUS_NOT_IMPLEMENTED) {
-        return "12";
-    }
-    return "2";
-}
-
-/**
  * @brief Write the five-byte grpc-web frame header at the front of @p buf.
  *
  * The encoded Message must already occupy @p buf[5 .. 5 + payload_len).
@@ -780,23 +763,6 @@ extern "C" v_status_t vti_codec_grpc_frame(uint8_t *buf, size_t buf_cap, size_t 
     std::memcpy(buf + 1, &n, 4);
     *out_len = 5u + payload_len;
     return V_STATUS_SUCCESS;
-}
-
-/**
- * @brief Strip a five-byte grpc-web frame header when present.
- *
- * @param[in,out] body     Points at the body start
- * @param[in,out] body_len Body length
- */
-extern "C" void vti_codec_grpc_unframe(const uint8_t **body, size_t *body_len)
-{
-    if (body == NULL || body_len == NULL || *body == NULL) {
-        return;
-    }
-    if (*body_len >= 5 && (*body)[0] == 0) {
-        *body += 5;
-        *body_len -= 5;
-    }
 }
 
 /**
@@ -965,6 +931,39 @@ extern "C" void vti_codec_rx_prepare(struct vti_codec_mem *mem, vi_msg_t *msg)
 }
 
 /**
+ * @brief Run the verb when @p result is success, then fill @p wire with the reply.
+ *
+ * @param[in,out] call    Prepared call
+ * @param[in]     result  Status from the request decode
+ * @param[in,out] mem     Server codec memory
+ * @param[out]    wire    Reply message
+ * @param[out]    overall Dispatch status
+ * @return V_STATUS_SUCCESS, or a failure before a reply is written.
+ */
+static v_status_t dispatch_reply(vii_msg_t *call, v_status_t result, struct vti_codec_mem *mem,
+                                 vedam::v1::Message *wire, v_status_t *overall)
+{
+    int watched = 0;
+    v_status_t st;
+
+    if (result == V_STATUS_SUCCESS) {
+        /* The reply fill reads the marks, so the watch stays up through it. */
+        vattr_write_watch(mem->attrs, VTI_CODEC_MAX_ATTR);
+        watched = 1;
+        result = vii_dispatch(call);
+    }
+    st = fill_message(call, result, 1, wire);
+    if (watched != 0) {
+        vattr_write_unwatch();
+    }
+    if (st != V_STATUS_SUCCESS) {
+        return st;
+    }
+    *overall = result;
+    return V_STATUS_SUCCESS;
+}
+
+/**
  * @brief Serve one HTTP verb using connection-owned @p mem and @p out_buf.
  *
  * An unknown service or method produces no body and grpc status 12. A request
@@ -994,7 +993,7 @@ extern "C" v_status_t vti_codec_serve(const uint8_t *uuid, v_verb_t verb, const 
     vuint32_t minor;
     v_status_t st;
     v_status_t result;
-    int watched;
+    size_t n;
 
     if (uuid == NULL || out == NULL || out_len == NULL || overall == NULL || mem == NULL ||
         mem->ws == NULL) {
@@ -1026,73 +1025,182 @@ extern "C" v_status_t vti_codec_serve(const uint8_t *uuid, v_verb_t verb, const 
     if (st != V_STATUS_SUCCESS) {
         return st;
     }
-    watched = 0;
-    if (result == V_STATUS_SUCCESS) {
-        /* The reply encode reads the marks, so the watch stays up through it. */
-        vattr_write_watch(mem->attrs, VTI_CODEC_MAX_ATTR);
-        watched = 1;
-        result = vii_dispatch(&call);
-    }
-    st = vti_codec_encode(&call, result, 1, out, out_cap, out_len, mem->ws);
-    if (watched) {
-        vattr_write_unwatch();
-    }
+    st = dispatch_reply(&call, result, mem, mem->ws->wire, overall);
     if (st != V_STATUS_SUCCESS) {
         return st;
     }
-    *overall = result;
+    n = mem->ws->wire->ByteSizeLong();
+    if (n > out_cap) {
+        return V_STATUS_BUFFER_OVERFLOW;
+    }
+    if (!mem->ws->wire->SerializeToArray(out, static_cast<int>(n))) {
+        return V_STATUS_FAILURE;
+    }
+    *out_len = n;
     return V_STATUS_SUCCESS;
 }
 
-extern "C" int vti_codec_http(const char *service, const char *method, const uint8_t *body,
-                              size_t body_len, uint8_t *out_buf, size_t out_cap, size_t *out_len,
-                              const char **grpc_status, struct vti_codec_mem *mem)
-{
+struct path_hit {
     v_class_id_t class_id;
     vuint32_t major;
     vuint32_t minor;
     v_verb_t verb;
+};
+
+/**
+ * @brief Split a gRPC or Connect path into class, version, and verb.
+ *
+ * @param[in]  path NUL-terminated "/<package>.<Service>/<Method>"
+ * @param[out] hit  Resolved names
+ * @return V_STATUS_SUCCESS, or V_STATUS_NOT_IMPLEMENTED.
+ */
+static v_status_t resolve_path(const char *path, struct path_hit *hit)
+{
+    char service[VTI_CODEC_PATH_MAX];
+    const char *slash;
+    size_t service_len;
+    v_status_t st;
+
+    if (path == NULL || hit == NULL || path[0] != '/') {
+        return V_STATUS_NOT_IMPLEMENTED;
+    }
+    slash = std::strrchr(path, '/');
+    if (slash == NULL || slash == path || slash[1] == '\0') {
+        return V_STATUS_NOT_IMPLEMENTED;
+    }
+    service_len = (size_t)(slash - (path + 1));
+    if (service_len == 0 || service_len >= VTI_CODEC_PATH_MAX) {
+        return V_STATUS_NOT_IMPLEMENTED;
+    }
+    vplatform_memcpy(service, path + 1, service_len);
+    service[service_len] = '\0';
+    st = vti_service_lookup(service, &hit->class_id, &hit->major, &hit->minor);
+    if (st != V_STATUS_SUCCESS) {
+        return V_STATUS_NOT_IMPLEMENTED;
+    }
+    st = vti_codec_verb_parse(slash + 1, &hit->verb);
+    if (st != V_STATUS_SUCCESS || hit->verb == V_VERB_NOTIFY) {
+        return V_STATUS_NOT_IMPLEMENTED;
+    }
+    return V_STATUS_SUCCESS;
+}
+
+/**
+ * @brief Resolve a gRPC or Connect path, decode one Message, dispatch it, and write the reply.
+ *
+ * @param[in]     path     NUL-terminated "/<package>.<Service>/<Method>"
+ * @param[in]     body     Message bytes with no frame, or NULL when @p body_len is 0
+ * @param[in]     body_len Length of @p body
+ * @param[out]    out      Reply Message bytes with no frame
+ * @param[in]     out_cap  Capacity of @p out
+ * @param[out]    out_len  Reply length
+ * @param[out]    overall  Dispatch status, also written inside the reply
+ * @param[in,out] mem      Connection-owned codec memory
+ * @return V_STATUS_SUCCESS when a reply was written. V_STATUS_NOT_IMPLEMENTED for an unknown
+ *         path. Another failure when no reply could be made.
+ */
+extern "C" v_status_t vti_codec_serve_path(const char *path, const uint8_t *body, size_t body_len,
+                                           uint8_t *out, size_t out_cap, size_t *out_len,
+                                           v_status_t *overall, struct vti_codec_mem *mem)
+{
+    struct path_hit hit;
     const uint8_t *uuid;
     v_status_t st;
-    v_status_t overall;
-    size_t payload_len;
-    size_t framed_len;
 
-    if (service == NULL || method == NULL || out_buf == NULL || out_len == NULL ||
-        grpc_status == NULL || mem == NULL || mem->ws == NULL) {
-        return -1;
+    if (out == NULL || out_len == NULL || overall == NULL || mem == NULL || mem->ws == NULL) {
+        return V_STATUS_INVALID_PARAMETER;
     }
-    if (body == NULL && body_len != 0) {
-        return -1;
-    }
-    *out_len = 0;
-    *grpc_status = "12";
-
-    st = vti_service_lookup(service, &class_id, &major, &minor);
+    st = resolve_path(path, &hit);
     if (st != V_STATUS_SUCCESS) {
-        return 0;
+        return st;
     }
-    uuid = vti_class_uuid_bytes(class_id);
+    uuid = vti_class_uuid_bytes(hit.class_id);
     if (uuid == NULL) {
-        return 0;
+        return V_STATUS_NOT_IMPLEMENTED;
     }
-    st = vti_codec_verb_parse(method, &verb);
+    return vti_codec_serve(uuid, hit.verb, body, body_len, out, out_cap, out_len, overall, mem);
+}
+
+/**
+ * @brief Fill @p wire from @p call in one pass.
+ *
+ * @param[in]  call    Call with class, verb, and the public message
+ * @param[in]  overall Overall status written into the message
+ * @param[in]  reply   Non-zero when filling a reply
+ * @param[out] wire    Protobuf message
+ * @return V_STATUS_SUCCESS, or V_STATUS_INVALID_PARAMETER.
+ */
+v_status_t vti_codec_to_message(const vii_msg_t *call, v_status_t overall, int reply,
+                                vedam::v1::Message *wire)
+{
+    const vi_msg_t *msg;
+
+    if (call == NULL || call->msg == NULL || wire == NULL) {
+        return V_STATUS_INVALID_PARAMETER;
+    }
+    msg = call->msg;
+    if (msg->attr_count > 0 && (msg->attr_list == NULL || msg->status_list == NULL)) {
+        return V_STATUS_INVALID_PARAMETER;
+    }
+    return fill_message(call, overall, reply, wire);
+}
+
+/**
+ * @brief Fill @p call from a protobuf message in one pass.
+ *
+ * @param[in]     wire    Protobuf message
+ * @param[in,out] call    Call with class and verb set
+ * @param[out]    overall Overall status
+ * @param[in,out] mem     Server codec memory, or NULL on a client
+ * @return V_STATUS_SUCCESS, or a failure when the message is bad.
+ */
+v_status_t vti_codec_from_message(const vedam::v1::Message *wire, vii_msg_t *call,
+                                  v_status_t *overall, struct vti_codec_mem *mem)
+{
+    if (wire == NULL || call == NULL || call->msg == NULL || overall == NULL) {
+        return V_STATUS_INVALID_PARAMETER;
+    }
+    return drain_message(*wire, call, overall, mem);
+}
+
+/**
+ * @brief Dispatch one already parsed message and fill the reply.
+ *
+ * @param[in]     path    NUL-terminated "/<package>.<Service>/<Method>"
+ * @param[in]     req     Request message
+ * @param[out]    resp    Reply message
+ * @param[out]    overall Dispatch status
+ * @param[in,out] mem     Connection-owned codec memory
+ * @return V_STATUS_SUCCESS when a reply was written.
+ */
+v_status_t vti_codec_serve_message(const char *path, const vedam::v1::Message *req,
+                                   vedam::v1::Message *resp, v_status_t *overall,
+                                   struct vti_codec_mem *mem)
+{
+    struct path_hit hit;
+    vi_msg_t vim;
+    vii_msg_t call;
+    v_status_t result = V_STATUS_FAILURE;
+    v_status_t st;
+
+    if (req == NULL || resp == NULL || overall == NULL || mem == NULL || mem->ws == NULL) {
+        return V_STATUS_INVALID_PARAMETER;
+    }
+    st = resolve_path(path, &hit);
     if (st != V_STATUS_SUCCESS) {
-        return 0;
+        return st;
     }
-    if (out_cap < VTI_CODEC_GRPC_HDR) {
-        return -1;
-    }
-    st = vti_codec_serve(uuid, verb, body, body_len, out_buf + VTI_CODEC_GRPC_HDR,
-                         out_cap - VTI_CODEC_GRPC_HDR, &payload_len, &overall, mem);
+    vti_codec_rx_prepare(mem, &vim);
+    vplatform_memset(&call, 0, sizeof(call));
+    call.class_id = hit.class_id;
+    call.origin = V_ORIGIN_EXTERNAL;
+    call.verb = hit.verb;
+    call.major = hit.major;
+    call.minor = hit.minor;
+    call.msg = &vim;
+    st = drain_message(*req, &call, &result, mem);
     if (st != V_STATUS_SUCCESS) {
-        return -1;
+        return st;
     }
-    st = vti_codec_grpc_frame(out_buf, out_cap, payload_len, &framed_len);
-    if (st != V_STATUS_SUCCESS) {
-        return -1;
-    }
-    *out_len = framed_len;
-    *grpc_status = vti_codec_grpc_digits(overall);
-    return 0;
+    return dispatch_reply(&call, result, mem, resp, overall);
 }

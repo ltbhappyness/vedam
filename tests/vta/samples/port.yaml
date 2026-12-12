@@ -1,0 +1,4 @@
+listen:
+  grpc:
+    port: 7443
+owner_note: ignored

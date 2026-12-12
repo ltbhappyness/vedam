@@ -26,6 +26,7 @@
 
 static vti_desc_t *remote_rx(void);
 static vti_desc_t *connect_link(int link);
+static int test_serve_path(void);
 
 enum {
     TEST_COMMIT_LEN = 40,
@@ -73,7 +74,7 @@ static int test_local_skips_codec(void)
     vi_msg_t vim;
     v_status_t rc;
 
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     if (rc != V_STATUS_SUCCESS) {
         return fail("init local", rc);
     }
@@ -165,7 +166,7 @@ static int test_uds_mixed(void)
     vti_desc_t *tx;
     v_status_t rc;
 
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     if (rc != V_STATUS_SUCCESS) {
         return fail("init uds", rc);
     }
@@ -205,7 +206,7 @@ static int test_http_mixed(void)
     const char *bound;
     v_status_t rc;
 
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     if (rc != V_STATUS_SUCCESS) {
         return fail("init http", rc);
     }
@@ -253,11 +254,14 @@ static int test_http_one_socket(void)
     vi_msg_t vim;
     vii_msg_t msg;
     vti_desc_t *tx;
+    vti_desc_t *tx2;
     const char *bound;
-    unsigned connects;
+    char peer_a[64];
+    char peer_b[64];
+    char peer_c[64];
     v_status_t rc;
 
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     if (rc != V_STATUS_SUCCESS) {
         return fail("init one socket", rc);
     }
@@ -280,11 +284,18 @@ static int test_http_one_socket(void)
         return fail("one socket connect", rc);
     }
 
-    connects = vti_grpc_tcp_connects(tx);
-    if (connects != 1) {
+    fill_mixed(attrs, statuses, &vim, &msg);
+    rc = vti_call(tx, &msg);
+    if (expect_mixed(rc, statuses) != 0) {
         vti_close(tx);
         vedam_deinit();
-        return fail("connect count after connect", (v_status_t)connects);
+        return 1;
+    }
+    rc = vti_grpc_last_peer(remote_rx(), peer_a, sizeof(peer_a));
+    if (rc != V_STATUS_SUCCESS || peer_a[0] == '\0') {
+        vti_close(tx);
+        vedam_deinit();
+        return fail("peer after first call", rc);
     }
 
     fill_mixed(attrs, statuses, &vim, &msg);
@@ -294,22 +305,43 @@ static int test_http_one_socket(void)
         vedam_deinit();
         return 1;
     }
+    rc = vti_grpc_last_peer(remote_rx(), peer_b, sizeof(peer_b));
+    if (rc != V_STATUS_SUCCESS || strcmp(peer_a, peer_b) != 0) {
+        vti_close(tx);
+        vedam_deinit();
+        return fail("peer changed on one descriptor", rc);
+    }
 
+    tx2 = vti_open(VTI_LINK_REMOTE, VTI_CARRIER_KIND_H2);
+    if (tx2 == NULL) {
+        vti_close(tx);
+        vedam_deinit();
+        return fail("second open", V_STATUS_NO_MEMORY);
+    }
+    rc = vti_connect(tx2, bound);
+    if (rc != V_STATUS_SUCCESS) {
+        vti_close(tx2);
+        vti_close(tx);
+        vedam_deinit();
+        return fail("second connect", rc);
+    }
     fill_mixed(attrs, statuses, &vim, &msg);
-    rc = vti_call(tx, &msg);
+    rc = vti_call(tx2, &msg);
     if (expect_mixed(rc, statuses) != 0) {
+        vti_close(tx2);
         vti_close(tx);
         vedam_deinit();
         return 1;
     }
-
-    connects = vti_grpc_tcp_connects(tx);
-    if (connects != 1) {
+    rc = vti_grpc_last_peer(remote_rx(), peer_c, sizeof(peer_c));
+    if (rc != V_STATUS_SUCCESS || strcmp(peer_a, peer_c) == 0) {
+        vti_close(tx2);
         vti_close(tx);
         vedam_deinit();
-        return fail("second TCP connect", (v_status_t)connects);
+        return fail("second descriptor peer", rc);
     }
 
+    vti_close(tx2);
     vti_close(tx);
     vedam_deinit();
     return 0;
@@ -495,7 +527,7 @@ static v_status_t start_with_test_get(void)
 {
     v_status_t rc;
 
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     if (rc != V_STATUS_SUCCESS) {
         return rc;
     }
@@ -742,7 +774,13 @@ int vedam_vta_text_bounds(int link)
     vim.attr_count = 1;
     system_msg(&msg, &vim, V_VERB_SET);
     rc = vti_call(tx, &msg);
-    if (rc != V_STATUS_BUFFER_OVERFLOW || statuses[1] != V_STATUS_BUFFER_OVERFLOW) {
+    if (link == VTI_LINK_REMOTE) {
+        /* The generated service has no Set method. */
+        if (rc != V_STATUS_NOT_IMPLEMENTED) {
+            stop_with_test_get(tx);
+            return fail("bounds oversize request", rc);
+        }
+    } else if (rc != V_STATUS_BUFFER_OVERFLOW || statuses[1] != V_STATUS_BUFFER_OVERFLOW) {
         stop_with_test_get(tx);
         return fail("bounds oversize request", rc);
     }
@@ -832,7 +870,7 @@ int vedam_vta_empty_commit(int link)
     v_status_t rc;
     int i;
 
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     if (rc != V_STATUS_SUCCESS) {
         return fail("empty commit init", rc);
     }
@@ -935,5 +973,120 @@ int vedam_legacy_codec(void)
         return 1;
     }
 #endif
+    if (test_serve_path() != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+/**
+ * @brief A system Get path returns a reply that decodes to the local get.
+ *
+ * An unknown path, an unknown service, and Notify return V_STATUS_NOT_IMPLEMENTED.
+ *
+ * @return 0 on success, 1 on failure.
+ */
+static int test_serve_path(void)
+{
+    struct vti_codec_mem mem;
+    v_attr_t direct_attr;
+    v_attr_t req_attr;
+    v_attr_t reply_attr;
+    vi_msg_t direct_vim;
+    vi_msg_t req_vim;
+    vi_msg_t reply_vim;
+    vii_msg_t req_msg;
+    vii_msg_t reply_msg;
+    uint8_t req[256];
+    uint8_t reply[VTI_CODEC_BUF_SIZE];
+    vti_codec_ws_t *ws;
+    size_t req_len = 0;
+    size_t reply_len = 0;
+    v_status_t direct_status = V_STATUS_FAILURE;
+    v_status_t req_status = V_STATUS_FAILURE;
+    v_status_t reply_status = V_STATUS_FAILURE;
+    v_status_t overall = V_STATUS_FAILURE;
+    v_status_t decoded = V_STATUS_FAILURE;
+    v_status_t rc;
+    const char *bad[3];
+    int i;
+
+    rc = vedam_init(NULL);
+    if (rc != V_STATUS_SUCCESS) {
+        return fail("serve path init", rc);
+    }
+    ws = vti_codec_ws_create();
+    if (ws == NULL) {
+        vedam_deinit();
+        return fail("serve path workspace", V_STATUS_NO_MEMORY);
+    }
+    memset(&mem, 0, sizeof(mem));
+    mem.ws = ws;
+
+    memset(&direct_attr, 0, sizeof(direct_attr));
+    memset(&direct_vim, 0, sizeof(direct_vim));
+    direct_attr.id = VI_SYSTEM_ATTR_PROTOCOL_VERSION;
+    direct_vim.attr_count = 1;
+    direct_vim.attr_list = &direct_attr;
+    direct_vim.status_list = &direct_status;
+    rc = vi_system_get(&direct_vim);
+    if (rc != V_STATUS_SUCCESS) {
+        vti_codec_ws_destroy(ws);
+        vedam_deinit();
+        return fail("serve path local get", rc);
+    }
+
+    memset(&req_attr, 0, sizeof(req_attr));
+    memset(&req_vim, 0, sizeof(req_vim));
+    req_attr.id = VI_SYSTEM_ATTR_PROTOCOL_VERSION;
+    req_vim.attr_count = 1;
+    req_vim.attr_list = &req_attr;
+    req_vim.status_list = &req_status;
+    system_msg(&req_msg, &req_vim, V_VERB_GET);
+    rc = vti_codec_encode(&req_msg, V_STATUS_SUCCESS, 0, req, sizeof(req), &req_len, ws);
+    if (rc != V_STATUS_SUCCESS) {
+        vti_codec_ws_destroy(ws);
+        vedam_deinit();
+        return fail("serve path encode", rc);
+    }
+
+    rc = vti_codec_serve_path("/vedam.system.v1.SystemService/Get", req, req_len, reply,
+                              sizeof(reply), &reply_len, &overall, &mem);
+    if (rc != V_STATUS_SUCCESS) {
+        vti_codec_ws_destroy(ws);
+        vedam_deinit();
+        return fail("serve path get", rc);
+    }
+
+    memset(&reply_attr, 0, sizeof(reply_attr));
+    memset(&reply_vim, 0, sizeof(reply_vim));
+    reply_vim.attr_count = 1;
+    reply_vim.attr_list = &reply_attr;
+    reply_vim.status_list = &reply_status;
+    system_msg(&reply_msg, &reply_vim, V_VERB_GET);
+    rc = vti_codec_decode(reply, reply_len, &reply_msg, &decoded, ws, NULL);
+    if (rc != V_STATUS_SUCCESS || decoded != direct_status || reply_vim.attr_count != 1 ||
+        reply_attr.id != VI_SYSTEM_ATTR_PROTOCOL_VERSION || reply_status != direct_status ||
+        reply_attr.value.s32 != direct_attr.value.s32) {
+        vti_codec_ws_destroy(ws);
+        vedam_deinit();
+        return fail("serve path decode", rc != V_STATUS_SUCCESS ? rc : decoded);
+    }
+
+    bad[0] = "/x";
+    bad[1] = "/vedam.nope.v1.Nope/Get";
+    bad[2] = "/vedam.system.v1.SystemService/Notify";
+    for (i = 0; i < 3; i++) {
+        rc =
+            vti_codec_serve_path(bad[i], NULL, 0, reply, sizeof(reply), &reply_len, &overall, &mem);
+        if (rc != V_STATUS_NOT_IMPLEMENTED) {
+            vti_codec_ws_destroy(ws);
+            vedam_deinit();
+            return fail(bad[i], rc);
+        }
+    }
+
+    vti_codec_ws_destroy(ws);
+    vedam_deinit();
     return 0;
 }

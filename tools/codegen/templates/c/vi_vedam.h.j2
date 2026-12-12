@@ -10,8 +10,13 @@ extern "C" {
 
 /**
  * @brief Allocate the node, start transport receive paths, then run create.
+ *
+ * @param[in] init_yaml Path of the settings file, or NULL for the defaults.
+ *                      The syntax of that file is the schema include/api/vi/init_schema.yaml.
+ * @return The init status. An unreadable settings file returns
+ *         V_STATUS_INVALID_PARAMETER.
  */
-v_status_t vedam_init(void);
+v_status_t vedam_init(const char *init_yaml);
 
 /**
  * @brief Tear down transports and delete System.

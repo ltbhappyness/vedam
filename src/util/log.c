@@ -301,6 +301,20 @@ void vlog_close(vlog_t *log)
 }
 
 /**
+ * @brief Return the highest severity number @p log keeps.
+ *
+ * @param[in] log Log, or NULL.
+ * @return The threshold, or 0 when @p log is NULL.
+ */
+vuint32_t vlog_threshold(const vlog_t *log)
+{
+    if (log == NULL) {
+        return 0;
+    }
+    return log->threshold;
+}
+
+/**
  * @brief Build one record on @p log and post it.
  *
  * @param[in,out] log   Log.

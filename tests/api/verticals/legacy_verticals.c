@@ -129,7 +129,7 @@ static int test_uuids(void)
     CHECK(memcmp(vi_contract_uuid, k_contract_uuid, 16) == 0);
     CHECK(memcmp(vi_plugin_uuid, k_plugin_uuid, 16) == 0);
 
-    st = vedam_init();
+    st = vedam_init(NULL);
     CHECK(st == V_STATUS_SUCCESS);
     if (st != V_STATUS_SUCCESS) {
         return g_fails;
@@ -161,7 +161,7 @@ static int test_gets(void)
     const char *s1 = "st-a";
     const char *s2 = "st-b";
 
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     CHECK(rc == V_STATUS_SUCCESS);
     if (rc != V_STATUS_SUCCESS) {
         return g_fails;

@@ -28,7 +28,7 @@ TEST(VtaValues, BasicStructAndTextOverUds)
     EXPECT_EQ(vedam_vta_values(VTI_LINK_IPC), 0);
 }
 
-TEST(VtaValues, BasicStructAndTextOverHttp)
+TEST(VtaValues, BasicStructAndTextOverGrpc)
 {
 #if !VEDAM_ENABLE_GRPC
     GTEST_SKIP() << "grpc disabled in this defconfig";
@@ -42,7 +42,7 @@ TEST(VtaValues, BoundsTextOverUds)
     EXPECT_EQ(vedam_vta_text_bounds(VTI_LINK_IPC), 0);
 }
 
-TEST(VtaValues, BoundsTextOverHttp)
+TEST(VtaValues, BoundsTextOverGrpc)
 {
 #if !VEDAM_ENABLE_GRPC
     GTEST_SKIP() << "grpc disabled in this defconfig";
@@ -56,7 +56,7 @@ TEST(VtaValues, BoundsListOverUds)
     EXPECT_EQ(vedam_vta_list(VTI_LINK_IPC), 0);
 }
 
-TEST(VtaValues, BoundsListOverHttp)
+TEST(VtaValues, BoundsListOverGrpc)
 {
 #if !VEDAM_ENABLE_GRPC
     GTEST_SKIP() << "grpc disabled in this defconfig";
@@ -70,7 +70,7 @@ TEST(VtaValues, EmptyCommitOverUds)
     EXPECT_EQ(vedam_vta_empty_commit(VTI_LINK_IPC), 0);
 }
 
-TEST(VtaValues, EmptyCommitOverHttp)
+TEST(VtaValues, EmptyCommitOverGrpc)
 {
 #if !VEDAM_ENABLE_GRPC
     GTEST_SKIP() << "grpc disabled in this defconfig";
@@ -84,7 +84,7 @@ TEST(VtaValues, BoundsFullTextOverUds)
     EXPECT_EQ(vedam_vta_full_text(VTI_LINK_IPC), 0);
 }
 
-TEST(VtaValues, BoundsFullTextOverHttp)
+TEST(VtaValues, BoundsFullTextOverGrpc)
 {
 #if !VEDAM_ENABLE_GRPC
     GTEST_SKIP() << "grpc disabled in this defconfig";

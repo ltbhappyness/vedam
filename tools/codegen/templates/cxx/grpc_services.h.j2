@@ -1,0 +1,86 @@
+{{ generated_c }}
+#ifndef VTA_GRPC_SERVICES_TABLE_H
+#define VTA_GRPC_SERVICES_TABLE_H
+
+#include <grpcpp/grpcpp.h>
+
+#include "api/vti/vedam/v1/types.pb.h"
+{% for header in grpc_client.headers %}
+#include "{{ header }}"
+{% endfor %}
+
+struct GrpcListen;
+
+{% for svc in grpc_client.services %}
+/**
+ * @brief Service {{ svc.impl }} bound to one listener.
+ */
+class {{ svc.impl }} final : public {{ svc.base }}
+{
+  public:
+    /**
+     * @brief Bind this service to @p ln.
+     *
+     * @param[in] ln Listener that serves the call.
+     */
+    explicit {{ svc.impl }}(GrpcListen *ln) : ln_(ln)
+    {
+    }
+{% for method in svc.unary %}
+    /**
+     * @brief Serve {{ method.method }} for this service.
+     *
+     * @param[in]  ctx  Call context.
+     * @param[in]  req  Request message.
+     * @param[out] resp Reply message.
+     * @return The gRPC status.
+     */
+    grpc::Status {{ method.method }}(grpc::ServerContext *ctx, const vedam::v1::Message *req,
+                                     vedam::v1::Message *resp) override;
+{% endfor %}
+{% for method in svc.streams %}
+    /**
+     * @brief Reject {{ method.method }}. This reply is a stream.
+     *
+     * @param[in] ctx    Call context.
+     * @param[in] req    Request message.
+     * @param[in] writer Reply stream.
+     * @return The gRPC status unimplemented.
+     */
+    grpc::Status {{ method.method }}(grpc::ServerContext *ctx, const vedam::v1::Message *req,
+                                     grpc::ServerWriter<vedam::v1::Message> *writer) override;
+{% endfor %}
+
+  private:
+    GrpcListen *ln_;
+};
+
+{% endfor %}
+/**
+ * @brief One service object per class, constructed with the listener.
+ */
+struct GrpcServices {
+    /**
+     * @brief Construct every service on @p ln.
+     *
+     * @param[in] ln Listener that serves the calls.
+     */
+    explicit GrpcServices(GrpcListen *ln)
+        : {% for svc in grpc_client.services %}{{ svc.member }}(ln){{ ", " if not loop.last }}{% endfor %}
+
+    {
+    }
+{% for svc in grpc_client.services %}
+    {{ svc.impl }} {{ svc.member }};
+{% endfor %}
+};
+
+/**
+ * @brief Register every service on @p builder.
+ *
+ * @param[in,out] builder  Server being built.
+ * @param[in]     services Services bound to the listener.
+ */
+void grpc_register_services(grpc::ServerBuilder *builder, GrpcServices *services);
+
+#endif /* VTA_GRPC_SERVICES_TABLE_H */

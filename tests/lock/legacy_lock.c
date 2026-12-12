@@ -110,7 +110,7 @@ static int test_two_classes(void)
 
     fprintf(stderr, "test two classes\n");
     atomic_store(&arrived, 0);
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     if (rc != V_STATUS_SUCCESS) {
         fprintf(stderr, "init %d\n", (int)rc);
         return 1;
@@ -194,7 +194,7 @@ static int test_two_attrs(void)
     v_status_t rc;
 
     fprintf(stderr, "test two attributes\n");
-    rc = vedam_init();
+    rc = vedam_init(NULL);
     if (rc != V_STATUS_SUCCESS) {
         fprintf(stderr, "init %d\n", (int)rc);
         return 1;

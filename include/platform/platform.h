@@ -21,11 +21,13 @@
  * - wait    — wake flag, repeating timer, and the wait on their descriptor
  * - env     — getenv
  * - process — daemonize
+ * - dl      — load a shared module
  *
  * Socket / TCP / UDS for the temporary hand HTTP path still live in vta/grpc until
  * official gRPC / Connect replace that stack.
  */
 
+#include "platform/dl.h"
 #include "platform/env.h"
 #include "platform/futex.h"
 #include "platform/memory.h"

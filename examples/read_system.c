@@ -18,7 +18,7 @@ int main(void)
     vi_msg_t msg;
     v_status_t st;
 
-    st = vedam_init();
+    st = vedam_init(NULL);
     if (st != V_STATUS_SUCCESS) {
         fprintf(stderr, "vedam_init %d\n", (int)st);
         return 1;

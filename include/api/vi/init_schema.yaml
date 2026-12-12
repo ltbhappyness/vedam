@@ -1,0 +1,104 @@
+fields:
+  - name: listen
+    kind: object
+    description: Addresses this process binds.
+    fields:
+      - name: grpc
+        kind: object
+        description: gRPC listener.
+        fields:
+          - name: host
+            kind: scalar
+            vedam: text
+            max_len: 128
+            default: "127.0.0.1"
+            description: TCP host.
+          - name: port
+            kind: scalar
+            vedam: u16
+            min: 0
+            max: 65535
+            default: 0
+            description: TCP port. The caller that dials sets it.
+          - name: uds
+            kind: scalar
+            vedam: text
+            max_len: 108
+            default: ""
+            description: Unix socket path. Empty uses the runtime directory.
+      - name: connect
+        kind: object
+        description: Connect listener.
+        fields:
+          - name: host
+            kind: scalar
+            vedam: text
+            max_len: 128
+            default: "127.0.0.1"
+            description: TCP host.
+          - name: port
+            kind: scalar
+            vedam: u16
+            min: 0
+            max: 65535
+            default: 0
+            description: TCP port.
+  - name: tls
+    kind: object
+    description: PEM paths. Empty leaves the listener on loopback in plaintext.
+    fields:
+      - name: cert
+        kind: scalar
+        vedam: text
+        max_len: 256
+        default: ""
+        description: Certificate file.
+      - name: key
+        kind: scalar
+        vedam: text
+        max_len: 256
+        default: ""
+        description: Private key file.
+      - name: ca
+        kind: scalar
+        vedam: text
+        max_len: 256
+        default: ""
+        description: CA file. Set when the peer must present a certificate.
+  - name: log
+    kind: object
+    description: The log queue. Today's open uses warning for the log and info for the trace.
+    fields:
+      - name: enabled
+        kind: scalar
+        vedam: bool
+        default: true
+        description: Open the log queue. False leaves the pointer null.
+      - name: level
+        kind: scalar
+        vedam: text
+        values: [emerg, alert, crit, err, warning, notice, info, debug]
+        default: warning
+        description: Threshold. A record above this is dropped.
+  - name: trace
+    kind: object
+    description: The trace queue. The threshold is always info. There is no level field.
+    fields:
+      - name: enabled
+        kind: scalar
+        vedam: bool
+        default: true
+        description: Open the trace queue at info. False leaves the pointer null.
+  - name: labels
+    kind: array
+    max_count: 4
+    description: Shows the array form. Empty unless the user writes it.
+    element:
+      kind: object
+      fields:
+        - name: name
+          kind: scalar
+          vedam: text
+          max_len: 32
+          default: ""
+          description: Label text.

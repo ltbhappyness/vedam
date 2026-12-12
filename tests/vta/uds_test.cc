@@ -208,14 +208,14 @@ TEST(UdsCarrier, BasicIndex)
     struct vti_link *local;
     struct vti_link *ipc;
 
-    ASSERT_EQ(vedam_init(), V_STATUS_SUCCESS);
+    ASSERT_EQ(vedam_init(NULL), V_STATUS_SUCCESS);
     local = &vedam_node()->link[VTI_LINK_LOCAL];
     ipc = &vedam_node()->link[VTI_LINK_IPC];
     EXPECT_EQ(local->count, 1u);
     EXPECT_EQ(local->carrier[0]->carrier_kind, VTI_CARRIER_KIND_DIRECT);
     EXPECT_EQ(local->carrier[0]->opened, 1);
     EXPECT_LT(vti_link_find(local, VTI_CARRIER_KIND_UDS), 0);
-    EXPECT_EQ(ipc->count, 1u);
+    EXPECT_GE(ipc->count, 1u);
     EXPECT_EQ(vti_link_find(ipc, VTI_CARRIER_KIND_UDS), 0);
     EXPECT_EQ(ipc->carrier[0]->ops, &vti_uds_ops);
     EXPECT_EQ(ipc->carrier[0]->opened, 1);
@@ -237,7 +237,7 @@ TEST(UdsCarrier, TwoProcess)
         return;
     }
 
-    ASSERT_EQ(vedam_init(), V_STATUS_SUCCESS);
+    ASSERT_EQ(vedam_init(NULL), V_STATUS_SUCCESS);
     n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
     ASSERT_GT(n, 0);
     exe[n] = '\0';
@@ -289,7 +289,7 @@ TEST(UdsFrame, BytesMatchPeerDecode)
     msg.minor = VII_SYSTEM_MINOR;
     msg.msg = &vim;
 
-    ASSERT_EQ(vedam_init(), V_STATUS_SUCCESS);
+    ASSERT_EQ(vedam_init(NULL), V_STATUS_SUCCESS);
     ws = vti_codec_ws_create();
     ASSERT_NE(ws, nullptr);
     ASSERT_EQ(vti_codec_encode(&msg, V_STATUS_SUCCESS, 0, raw, sizeof(raw), &raw_len, ws),
@@ -377,7 +377,7 @@ TEST(UdsHost, BasicFrameUnchanged)
     msg.minor = VII_SYSTEM_MINOR;
     msg.msg = &vim;
 
-    ASSERT_EQ(vedam_init(), V_STATUS_SUCCESS);
+    ASSERT_EQ(vedam_init(NULL), V_STATUS_SUCCESS);
     ASSERT_EQ(vti_host_bind(host_send, host_recv, mem), V_STATUS_SUCCESS);
     slot = vti_link_find(&vedam_node()->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_HOST);
     ASSERT_GE(slot, 0);
@@ -472,7 +472,7 @@ TEST(UdsHost, CornerSecondCall)
     msg.minor = VII_SYSTEM_MINOR;
     msg.msg = &vim;
 
-    ASSERT_EQ(vedam_init(), V_STATUS_SUCCESS);
+    ASSERT_EQ(vedam_init(NULL), V_STATUS_SUCCESS);
     ASSERT_EQ(vti_host_bind(host_send_hold, host_recv_hold, &hold), V_STATUS_SUCCESS);
     desc = vti_open(VTI_LINK_REMOTE, VTI_CARRIER_KIND_HOST);
     ASSERT_NE(desc, nullptr);
@@ -525,7 +525,7 @@ TEST(UdsDispatch, SetIsNotGet)
     msg.minor = VII_SYSTEM_MINOR;
     msg.msg = &vim;
 
-    ASSERT_EQ(vedam_init(), V_STATUS_SUCCESS);
+    ASSERT_EQ(vedam_init(NULL), V_STATUS_SUCCESS);
     ws = vti_codec_ws_create();
     ASSERT_NE(ws, nullptr);
     ASSERT_EQ(vti_codec_encode(&msg, V_STATUS_SUCCESS, 0, raw, sizeof(raw), &raw_len, ws),

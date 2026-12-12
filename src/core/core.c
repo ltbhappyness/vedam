@@ -20,10 +20,15 @@
 #include "vti/vti.h"
 #if !VEDAM_NODE_PROFILE_E
 #include "vti/uds.h"
-#if VEDAM_ENABLE_GRPC
+#if VEDAM_ENABLE_GRPC || VEDAM_ENABLE_GRPC_UDS
 #include "vti/grpc.h"
 #endif
+#if VEDAM_ENABLE_CONNECT
+#include "vti/connect.h"
 #endif
+#endif
+
+#include <stdio.h>
 
 vedam_t *g_vedam_node;
 
@@ -75,6 +80,9 @@ static void close_links(vedam_t *node)
         }
     }
     vtrace_exit();
+#if !VEDAM_NODE_PROFILE_E && (VEDAM_ENABLE_GRPC || VEDAM_ENABLE_GRPC_UDS)
+    vti_grpc_unload();
+#endif
 }
 
 /**
@@ -101,16 +109,21 @@ static v_status_t open_logs(vedam_t *node)
 {
     v_status_t st;
 
-    st = vlog_open(VLOG_WARNING, &node->log);
-    if (st != V_STATUS_SUCCESS) {
-        return st;
+    node->log = NULL;
+    node->trace = NULL;
+    if (node->init_params.log.enabled != 0) {
+        st = vlog_open(node->init_params.log.level, &node->log);
+        if (st != V_STATUS_SUCCESS) {
+            return st;
+        }
     }
-
-    st = vlog_open(VLOG_INFO, &node->trace);
-    if (st != V_STATUS_SUCCESS) {
-        vlog_close(node->log);
-        node->log = NULL;
-        return st;
+    if (node->init_params.trace.enabled != 0) {
+        st = vlog_open(VLOG_INFO, &node->trace);
+        if (st != V_STATUS_SUCCESS) {
+            vlog_close(node->log);
+            node->log = NULL;
+            return st;
+        }
     }
     return V_STATUS_SUCCESS;
 }
@@ -230,10 +243,37 @@ static void close_classes(vedam_t *node)
 }
 
 /**
+ * @brief Listen on one optional carrier. A failure leaves that slot closed.
+ *
+ * @param[in,out] node    Process node
+ * @param[in]     link    Link index
+ * @param[in]     kind    Carrier kind
+ * @param[in]     address Listen address, or NULL when the carrier names itself
+ * @return V_STATUS_SUCCESS. The slot keeps opened at 0 when listen fails.
+ */
+static v_status_t boot_optional(vedam_t *node, int link, vti_carrier_kind_t kind,
+                                const char *address)
+{
+    vint32_t slot;
+    v_status_t st;
+
+    slot = vti_link_find(&node->link[link], kind);
+    if (slot < 0) {
+        return V_STATUS_SUCCESS;
+    }
+    st = boot_link_slot(node, link, (vuint32_t)slot, address);
+    if (st != V_STATUS_SUCCESS) {
+        vlog_info("carrier %d on link %d not opened: %d", (int)kind, link, (int)st);
+    }
+    return V_STATUS_SUCCESS;
+}
+
+/**
  * @brief Reset the three links and add the carriers this profile builds.
  *
  * Profile E adds the direct carrier only. Any other profile also adds the
- * unix-domain carrier, and adds the gRPC carrier when that flag is set.
+ * record socket, and the optional gRPC and Connect carriers when those flags
+ * are set.
  *
  * @param[in,out] node Process node
  * @return V_STATUS_SUCCESS, or the first reset or add failure.
@@ -263,23 +303,106 @@ static v_status_t open_links(vedam_t *node)
     if (rc != V_STATUS_SUCCESS) {
         return rc;
     }
+#if VEDAM_ENABLE_GRPC || VEDAM_ENABLE_GRPC_UDS
+    (void)vti_grpc_load(node->init_params.tls.cert, node->init_params.tls.key,
+                        node->init_params.tls.ca);
+#endif
+#if VEDAM_ENABLE_GRPC_UDS
+    {
+        const vti_ops_t *ops;
+
+        ops = vti_grpc_uds_ops();
+        if (ops == NULL) {
+            ops = &vti_absent_ops;
+        }
+        rc = vti_link_add(&node->link[VTI_LINK_IPC], VTI_CARRIER_KIND_GRPC_UDS, ops);
+    }
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+#endif /* VEDAM_ENABLE_GRPC_UDS */
 #if VEDAM_ENABLE_GRPC
-    rc = vti_link_add(&node->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_H2, &vti_grpc_ops);
+    {
+        const vti_ops_t *ops;
+
+        ops = vti_grpc_tcp_ops();
+        if (ops == NULL) {
+            ops = &vti_absent_ops;
+        }
+        rc = vti_link_add(&node->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_H2, ops);
+    }
     if (rc != V_STATUS_SUCCESS) {
         return rc;
     }
 #endif /* VEDAM_ENABLE_GRPC */
+#if VEDAM_ENABLE_CONNECT
+    rc = vti_link_add(&node->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_CONNECT, &vti_connect_ops);
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+#endif /* VEDAM_ENABLE_CONNECT */
 #endif /* !VEDAM_NODE_PROFILE_E */
     return V_STATUS_SUCCESS;
 }
 
 /**
+ * @brief Write one info line for each carrier: link, slot, kind, and opened.
+ *
+ * @param[in] node Process node
+ */
+static void log_carriers(const vedam_t *node)
+{
+    struct vti_carrier *carrier;
+    int link;
+    vuint32_t slot;
+
+    for (link = 0; link < VTI_LINK_COUNT; link++) {
+        for (slot = 0; slot < node->link[link].count; slot++) {
+            carrier = node->link[link].carrier[slot];
+            if (carrier == NULL || carrier->conn != NULL) {
+                continue;
+            }
+            vlog_info("link %d slot %u kind %d opened %u", link, slot, (int)carrier->carrier_kind,
+                      (unsigned)carrier->opened);
+        }
+    }
+}
+
+#if !VEDAM_NODE_PROFILE_E
+/* Host text, a colon, a port, and the terminating NUL. */
+enum { LISTEN_TEXT_CAP = 160 };
+
+/**
+ * @brief Write host:port into @p buf.
+ *
+ * @param[in]  host Host text
+ * @param[in]  port Port number
+ * @param[out] buf  Destination
+ * @param[in]  cap  Size of @p buf
+ * @return V_STATUS_SUCCESS, or V_STATUS_FAILURE when @p buf is too small.
+ */
+static v_status_t format_listen(const char *host, vuint16_t port, char *buf, size_t cap)
+{
+    int n;
+
+    if (host == NULL || buf == NULL || cap == 0) {
+        return V_STATUS_FAILURE;
+    }
+    n = snprintf(buf, cap, "%s:%u", host, (unsigned)port);
+    if (n < 0 || (size_t)n >= cap) {
+        return V_STATUS_FAILURE;
+    }
+    return V_STATUS_SUCCESS;
+}
+#endif /* !VEDAM_NODE_PROFILE_E */
+
+/**
  * @brief Listen on the carriers open_links added.
  *
- * The gRPC carrier is the first remote slot and binds 127.0.0.1:0.
+ * The record socket is required. gRPC and Connect stay closed when listen fails.
  *
  * @param[in,out] node Process node
- * @return V_STATUS_SUCCESS, or the first listen failure.
+ * @return V_STATUS_SUCCESS, or the record-socket listen failure.
  */
 static v_status_t boot_links(vedam_t *node)
 {
@@ -294,12 +417,41 @@ static v_status_t boot_links(vedam_t *node)
     if (rc != V_STATUS_SUCCESS) {
         return rc;
     }
-#if VEDAM_ENABLE_GRPC
-    rc = boot_link_slot(node, VTI_LINK_REMOTE, 0, "127.0.0.1:0");
-    if (rc != V_STATUS_SUCCESS) {
-        return rc;
+#if VEDAM_ENABLE_GRPC_UDS
+    {
+        const char *uds = NULL;
+
+        if (node->init_params.listen.grpc.uds[0] != '\0') {
+            uds = node->init_params.listen.grpc.uds;
+        }
+        (void)boot_optional(node, VTI_LINK_IPC, VTI_CARRIER_KIND_GRPC_UDS, uds);
     }
-#endif /* VEDAM_ENABLE_GRPC */
+#endif
+#if VEDAM_ENABLE_GRPC
+    {
+        char grpc_listen[LISTEN_TEXT_CAP];
+
+        rc = format_listen(node->init_params.listen.grpc.host, node->init_params.listen.grpc.port,
+                           grpc_listen, sizeof(grpc_listen));
+        if (rc != V_STATUS_SUCCESS) {
+            return rc;
+        }
+        (void)boot_optional(node, VTI_LINK_REMOTE, VTI_CARRIER_KIND_H2, grpc_listen);
+    }
+#endif
+#if VEDAM_ENABLE_CONNECT
+    {
+        char connect_listen[LISTEN_TEXT_CAP];
+
+        rc = format_listen(node->init_params.listen.connect.host,
+                           node->init_params.listen.connect.port, connect_listen,
+                           sizeof(connect_listen));
+        if (rc != V_STATUS_SUCCESS) {
+            return rc;
+        }
+        (void)boot_optional(node, VTI_LINK_REMOTE, VTI_CARRIER_KIND_CONNECT, connect_listen);
+    }
+#endif
 #endif /* !VEDAM_NODE_PROFILE_E */
     return V_STATUS_SUCCESS;
 }
@@ -353,9 +505,10 @@ static v_status_t stop(void)
 /**
  * @brief Allocate the node and start receive paths, then run internal create.
  *
+ * @param[in] init_yaml Path of the settings file, or NULL for the defaults.
  * @return V_STATUS_SUCCESS, or a failure status when setup cannot finish.
  */
-v_status_t vedam_init(void)
+v_status_t vedam_init(const char *init_yaml)
 {
     vedam_t *node;
     v_status_t rc;
@@ -366,6 +519,11 @@ v_status_t vedam_init(void)
     node = vplatform_calloc(1, sizeof(*node));
     if (node == NULL) {
         return V_STATUS_NO_MEMORY;
+    }
+    rc = core_load_init_params(init_yaml, &node->init_params);
+    if (rc != V_STATUS_SUCCESS) {
+        vplatform_free(node);
+        return rc;
     }
     rc = open_logs(node);
     if (rc != V_STATUS_SUCCESS) {
@@ -380,16 +538,13 @@ v_status_t vedam_init(void)
     }
     rc = open_links(node);
     if (rc != V_STATUS_SUCCESS) {
-        goto out_classes;
+        goto out_links;
     }
     rc = boot_links(node);
     if (rc != V_STATUS_SUCCESS) {
         goto out_links;
     }
-    vlog_info("ipc=%u remote=%u",
-              node->link[VTI_LINK_IPC].count > 0 ? node->link[VTI_LINK_IPC].carrier[0]->opened : 0,
-              node->link[VTI_LINK_REMOTE].count > 0 ? node->link[VTI_LINK_REMOTE].carrier[0]->opened
-                                                    : 0);
+    log_carriers(node);
     rc = start();
     if (rc != V_STATUS_SUCCESS) {
         goto out_links;
@@ -399,7 +554,6 @@ v_status_t vedam_init(void)
 
 out_links:
     close_links(node);
-out_classes:
     close_classes(node);
 out_node:
     vtrace_exit();

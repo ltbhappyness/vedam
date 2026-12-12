@@ -21,7 +21,7 @@ TEST(SystemApi, NullAndEmptyGet)
 {
     vi_msg_t msg = {};
 
-    ASSERT_EQ(vedam_init(), V_STATUS_SUCCESS);
+    ASSERT_EQ(vedam_init(NULL), V_STATUS_SUCCESS);
     EXPECT_EQ(vi_system_get(nullptr), V_STATUS_INVALID_PARAMETER);
     EXPECT_EQ(vi_system_get(&msg), V_STATUS_SUCCESS);
     EXPECT_EQ(vedam_deinit(), V_STATUS_SUCCESS);
@@ -37,7 +37,7 @@ TEST(SystemApi, OneAttribute)
     msg.attr_list = &attr;
     msg.status_list = &status;
     msg.attr_count = 1;
-    ASSERT_EQ(vedam_init(), V_STATUS_SUCCESS);
+    ASSERT_EQ(vedam_init(NULL), V_STATUS_SUCCESS);
     EXPECT_EQ(vi_system_get(&msg), V_STATUS_SUCCESS);
     EXPECT_EQ(vedam_deinit(), V_STATUS_SUCCESS);
 }

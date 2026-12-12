@@ -23,6 +23,8 @@ typedef enum vti_carrier_kind {
     VTI_CARRIER_KIND_H3 = 3,
     VTI_CARRIER_KIND_COAP = 4,
     VTI_CARRIER_KIND_HOST = 5,
+    VTI_CARRIER_KIND_CONNECT = 6,
+    VTI_CARRIER_KIND_GRPC_UDS = 7,
     VTI_CARRIER_KIND_COUNT
 } vti_carrier_kind_t;
 
@@ -38,6 +40,8 @@ typedef struct vti_ops {
     v_status_t (*connect)(vti_desc_t *desc, const char *address);
     v_status_t (*call)(vti_desc_t *desc, vii_msg_t *msg);
 } vti_ops_t;
+
+extern const vti_ops_t vti_absent_ops;
 
 /**
  * @brief Socket-like transport endpoint.

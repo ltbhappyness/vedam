@@ -206,6 +206,9 @@ def render_header(options: list[dict], values: dict[str, object]) -> str:
             letter = str(value)
             lines.append(f"#define VEDAM_NODE_PROFILE {CLASS_NUMBER[letter]}")
             lines.append(f"#define VEDAM_NODE_PROFILE_{letter} 1")
+        elif name == "VEDAM_GRPC_LINK":
+            static_link = 1 if value == "static" else 0
+            lines.append(f"#define VEDAM_GRPC_LINK_STATIC {static_link}")
     lines.append("")
     lines.append("#endif /* VEDAM_CONFIG_H */")
     lines.append("")
@@ -221,6 +224,8 @@ def render_cmake(values: dict[str, object]) -> str:
             continue
         if isinstance(value, bool):
             lines.append(f"set({name} {1 if value else 0})")
+        elif isinstance(value, str):
+            lines.append(f'set({name} "{value}")')
         else:
             lines.append(f"set({name} {value})")
     lines.append("")

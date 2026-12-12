@@ -12,4 +12,12 @@
 
 extern const vti_ops_t vti_connect_ops;
 
-#endif
+/**
+ * @brief Bound address of a Connect listen descriptor.
+ *
+ * @param[in] desc Listen descriptor
+ * @return Host and port, or NULL when @p desc is not listening.
+ */
+const char *vti_connect_bound(vti_desc_t *desc);
+
+#endif /* VTI_CONNECT_H */

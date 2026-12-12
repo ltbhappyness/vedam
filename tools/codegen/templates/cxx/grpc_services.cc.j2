@@ -1,0 +1,54 @@
+{{ generated_c }}
+#include "services.h"
+
+{% for svc in grpc_client.services %}
+{% for method in svc.unary %}
+/**
+ * @brief Serve {{ method.method }} for this service.
+ *
+ * @param[in]  ctx  Call context.
+ * @param[in]  req  Request message.
+ * @param[out] resp Reply message.
+ * @return The gRPC status.
+ */
+grpc::Status {{ svc.impl }}::{{ method.method }}(grpc::ServerContext *ctx,
+                                                 const vedam::v1::Message *req,
+                                                 vedam::v1::Message *resp)
+{
+    return grpc_unary(ln_, ctx, "{{ method.path }}", req, resp);
+}
+
+{% endfor %}
+{% for method in svc.streams %}
+/**
+ * @brief Reject {{ method.method }}. This reply is a stream.
+ *
+ * @param[in] ctx    Call context.
+ * @param[in] req    Request message.
+ * @param[in] writer Reply stream.
+ * @return The gRPC status unimplemented.
+ */
+grpc::Status {{ svc.impl }}::{{ method.method }}(
+    grpc::ServerContext *ctx, const vedam::v1::Message *req,
+    grpc::ServerWriter<vedam::v1::Message> *writer)
+{
+    (void)ctx;
+    (void)req;
+    (void)writer;
+    return grpc::Status(grpc::StatusCode::UNIMPLEMENTED, "{{ method.verb }}");
+}
+
+{% endfor %}
+{% endfor %}
+/**
+ * @brief Register every service on @p builder.
+ *
+ * @param[in,out] builder  Server being built.
+ * @param[in]     services Services bound to the listener.
+ */
+void grpc_register_services(grpc::ServerBuilder *builder, GrpcServices *services)
+{
+{% for svc in grpc_client.services %}
+    builder->RegisterService(&services->{{ svc.member }});
+{% endfor %}
+}

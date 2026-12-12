@@ -31,6 +31,7 @@ add_subdirectory(src/lib)
 add_subdirectory(src/via)
 add_subdirectory(src/va)
 add_subdirectory(src/vta)
+add_subdirectory(src/params)
 add_subdirectory(src/core)
 
 set(vedam_modules
@@ -44,6 +45,7 @@ set(vedam_modules
     vedam_via
     vedam_va
     vedam_vta
+    vedam_params
     vedam_core
 )
 
@@ -52,14 +54,16 @@ vedam_install_api()
 
 # libvedam.so holds the wwlock symbols when that path is on. libvedam.a does
 # not. A static app links libvedam.a and libwwlock.a, plus libpthread, librt,
-# and libprotobuf. libprotobuf stays shared, so ldd on libvedam.so lists it.
-# ldd does not list wwlock.
+# libprotobuf, and libnghttp2. libprotobuf and libnghttp2 stay shared, so ldd
+# on libvedam.so lists them. ldd does not list wwlock.
 if(VEDAM_NODE_PROFILE STREQUAL "E")
     include(cmake/VedamWasm.cmake)
 else()
     add_library(vedam STATIC)
     add_library(vedam_shared SHARED)
-    set_target_properties(vedam_shared PROPERTIES OUTPUT_NAME vedam)
+    set_target_properties(vedam_shared PROPERTIES
+        OUTPUT_NAME vedam
+        INSTALL_RPATH "$ORIGIN")
     target_link_libraries(vedam PUBLIC ${vedam_modules})
     target_link_libraries(vedam_shared PUBLIC ${vedam_modules})
     if(VEDAM_ENABLE_WWLOCK)
@@ -67,6 +71,14 @@ else()
     endif()
     add_dependencies(vedam vedam_codegen)
     add_dependencies(vedam_shared vedam_codegen)
+    if(TARGET vedam_grpc_module)
+        target_link_libraries(vedam_grpc_module PRIVATE vedam_shared)
+    endif()
+    if(VEDAM_ENABLE_CONNECT)
+        find_package(OpenSSL REQUIRED)
+        target_link_libraries(vedam PUBLIC PkgConfig::NGHTTP2 OpenSSL::SSL)
+        target_link_libraries(vedam_shared PRIVATE PkgConfig::NGHTTP2 OpenSSL::SSL)
+    endif()
 
     if(VEDAM_BUILD_VEDAMD)
         add_subdirectory(src/vedamd)

@@ -9,16 +9,17 @@
 
 #include "platform/process.h"
 
+#include <getopt.h>
 #include <signal.h>
 #include <stdio.h>
-#include <string.h>
 #include <unistd.h>
 
 static volatile sig_atomic_t g_stop;
 
 /**
  * @brief Record a stop request from a signal.
- * @param[in] sig Argument sig
+ *
+ * @param[in] sig Signal number
  */
 static void on_signal(int sig)
 {
@@ -27,25 +28,54 @@ static void on_signal(int sig)
 }
 
 /**
+ * @brief Print the command line and return @p code.
+ *
+ * @param[in] code Process status
+ * @return @p code
+ */
+static int usage(int code)
+{
+    fprintf(stderr, "usage: vedamd [-f] [--init <file>]\n");
+    return code;
+}
+
+/**
  * @brief Run the vedamd process.
- * @param[in] argc Argument argc
- * @param[in] argv Argument argv
- * @return Result of main.
+ *
+ * @param[in] argc Argument count
+ * @param[in] argv Argument vector
+ * @return Process status.
  */
 int main(int argc, char **argv)
 {
+    static const struct option opts[] = {
+        {"init", required_argument, NULL, 1},
+        {"foreground", no_argument, NULL, 'f'},
+        {"help", no_argument, NULL, 'h'},
+        {NULL, 0, NULL, 0},
+    };
+    const char *init_yaml = NULL;
     int foreground = 0;
-    int i;
     int started;
+    int opt;
     v_status_t rc;
 
-    for (i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-f") == 0) {
+    while ((opt = getopt_long(argc, argv, "fh", opts, NULL)) != -1) {
+        switch (opt) {
+        case 'f':
             foreground = 1;
-        } else if (strcmp(argv[i], "-h") == 0) {
-            fprintf(stderr, "usage: vedamd [-f]\n");
-            return 0;
+            break;
+        case 'h':
+            return usage(0);
+        case 1:
+            init_yaml = optarg;
+            break;
+        default:
+            return usage(1);
         }
+    }
+    if (optind < argc) {
+        return usage(1);
     }
 
     started = vplatform_daemonize(foreground);
@@ -57,7 +87,7 @@ int main(int argc, char **argv)
     signal(SIGTERM, on_signal);
     signal(SIGINT, on_signal);
 
-    rc = vedam_init();
+    rc = vedam_init(init_yaml);
     if (rc != V_STATUS_SUCCESS) {
         fprintf(stderr, "vedam_init failed: %d\n", (int)rc);
         return 1;

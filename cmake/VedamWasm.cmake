@@ -11,7 +11,7 @@ if(NOT vedam_emcc OR NOT EXISTS "${vedam_emcc}")
     message(FATAL_ERROR "emcc was not found")
 endif()
 
-foreach(mod vedam_platform vedam_ds vedam_util vedam_lock vedam_events vedam_lib vedam_via vedam_va vedam_vta vedam_core)
+foreach(mod vedam_platform vedam_ds vedam_util vedam_lock vedam_events vedam_lib vedam_via vedam_va vedam_vta vedam_params vedam_core)
     set_target_properties(${mod} PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endforeach()
 if(TARGET wwlock)
@@ -69,19 +69,9 @@ set(vedam_wasm_c
     ${CMAKE_SOURCE_DIR}/src/vta/uds/ops.c
     ${CMAKE_SOURCE_DIR}/src/core/core.c
     ${CMAKE_SOURCE_DIR}/src/core/log_helper.c
+    ${CMAKE_SOURCE_DIR}/src/params/desc.c
+    ${CMAKE_SOURCE_DIR}/src/core/init_params.c
 )
-if(VEDAM_ENABLE_GRPC OR VEDAM_ENABLE_GRPC_UDS)
-    list(APPEND vedam_wasm_c ${CMAKE_SOURCE_DIR}/src/vta/grpc/http.cc)
-endif()
-if(VEDAM_ENABLE_GRPC)
-    list(APPEND vedam_wasm_c ${CMAKE_SOURCE_DIR}/src/vta/grpc/ops.c)
-endif()
-if(VEDAM_ENABLE_GRPC_UDS)
-    list(APPEND vedam_wasm_c ${CMAKE_SOURCE_DIR}/src/vta/grpc_uds/ops.c)
-endif()
-if(VEDAM_ENABLE_CONNECT)
-    list(APPEND vedam_wasm_c ${CMAKE_SOURCE_DIR}/src/vta/connect/ops.c)
-endif()
 if(VEDAM_ENABLE_WWLOCK)
     list(APPEND vedam_wasm_c
         ${CMAKE_SOURCE_DIR}/src/lock/lock.c

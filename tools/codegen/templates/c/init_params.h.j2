@@ -1,0 +1,34 @@
+{{ generated_c }}
+#ifndef CORE_INIT_PARAMS_H
+#define CORE_INIT_PARAMS_H
+
+#include "api/vi/types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * @brief Settings loaded once before the queues open.
+ *
+ * A field the file omits keeps the descriptor default. A key the descriptor
+ * does not name is ignored.
+ */
+struct init_params {
+{{ init_schema.struct_lines | join('\n') }}
+};
+
+/**
+ * @brief Fill @p out from the file @p path, or from defaults when @p path is NULL.
+ *
+ * @param[in]  path File path, or NULL.
+ * @param[out] out  Settings to fill.
+ * @return V_STATUS_SUCCESS, V_STATUS_NO_MEMORY, or V_STATUS_INVALID_PARAMETER.
+ */
+v_status_t core_load_init_params(const char *path, struct init_params *out);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* CORE_INIT_PARAMS_H */

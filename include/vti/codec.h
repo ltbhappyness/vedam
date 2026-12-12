@@ -25,7 +25,8 @@ enum {
     VTI_CODEC_UUID_LEN = 16,
     VTI_CODEC_VERB_LEN = 1,
     VTI_CODEC_RECORD_PREFIX = 17,
-    VTI_CODEC_GRPC_HDR = 5
+    VTI_CODEC_GRPC_HDR = 5,
+    VTI_CODEC_PATH_MAX = 256
 };
 
 /**
@@ -144,34 +145,22 @@ v_status_t vti_codec_serve(const uint8_t *uuid, v_verb_t verb, const uint8_t *bo
                            struct vti_codec_mem *mem);
 
 /**
- * @brief Serve one HTTP verb using connection-owned @p mem and @p out_buf.
+ * @brief Resolve a gRPC or Connect path, decode one Message, dispatch it, and write the reply.
  *
- * An unknown service or method produces no body and grpc status 12. A request
- * value that does not fit its slot is answered with V_STATUS_BUFFER_OVERFLOW for
- * that attribute, and the verb does not run.
- *
- * @param[in]  service     Service name from the path, such as vedam.system.v1.SystemService
- * @param[in]  method      Method name from the path, such as Get
- * @param[in]  body        Request body bytes (grpc frame already stripped)
- * @param[in]  body_len    Length of @p body
- * @param[out] out_buf     Connection-owned response buffer
- * @param[in]  out_cap     Capacity of @p out_buf
- * @param[out] out_len     Response byte count including the five-byte prefix
- * @param[out] grpc_status Static digit string for the trailer
+ * @param[in]     path     NUL-terminated "/<package>.<Service>/<Method>"
+ * @param[in]     body     Message bytes with no frame, or NULL when @p body_len is 0
+ * @param[in]     body_len Length of @p body
+ * @param[out]    out      Reply Message bytes with no frame
+ * @param[in]     out_cap  Capacity of @p out
+ * @param[out]    out_len  Reply length
+ * @param[out]    overall  Dispatch status, also written inside the reply
  * @param[in,out] mem      Connection-owned codec memory
- * @return 0 when a response was produced, -1 when the body cannot be read.
+ * @return V_STATUS_SUCCESS when a reply was written. V_STATUS_NOT_IMPLEMENTED for an unknown
+ *         path. Another failure when no reply could be made.
  */
-int vti_codec_http(const char *service, const char *method, const uint8_t *body, size_t body_len,
-                   uint8_t *out_buf, size_t out_cap, size_t *out_len, const char **grpc_status,
-                   struct vti_codec_mem *mem);
-
-/**
- * @brief Map a library status to a grpc-web digit string.
- *
- * @param[in] st Library status
- * @return Static digit string for the HTTP trailer.
- */
-const char *vti_codec_grpc_digits(v_status_t st);
+v_status_t vti_codec_serve_path(const char *path, const uint8_t *body, size_t body_len,
+                                uint8_t *out, size_t out_cap, size_t *out_len, v_status_t *overall,
+                                struct vti_codec_mem *mem);
 
 /**
  * @brief Write the five-byte grpc-web frame header at the front of @p buf.
@@ -185,14 +174,6 @@ const char *vti_codec_grpc_digits(v_status_t st);
  * @return V_STATUS_SUCCESS, or V_STATUS_BUFFER_OVERFLOW when @p buf is too small.
  */
 v_status_t vti_codec_grpc_frame(uint8_t *buf, size_t buf_cap, size_t payload_len, size_t *out_len);
-
-/**
- * @brief Strip a five-byte grpc-web frame header when present.
- *
- * @param[in,out] body     Points at the body start
- * @param[in,out] body_len Body length
- */
-void vti_codec_grpc_unframe(const uint8_t **body, size_t *body_len);
 
 /**
  * @brief Method name for @p verb, or NULL when unknown.
@@ -213,6 +194,52 @@ v_status_t vti_codec_verb_parse(const char *name, v_verb_t *verb);
 
 #ifdef __cplusplus
 }
+
+namespace vedam
+{
+namespace v1
+{
+class Message;
+} // namespace v1
+} // namespace vedam
+
+/**
+ * @brief Fill @p wire from @p call in one pass.
+ *
+ * @param[in]  call    Call with class, verb, and the public message
+ * @param[in]  overall Overall status written into the message
+ * @param[in]  reply   Non-zero when filling a reply
+ * @param[out] wire    Protobuf message
+ * @return V_STATUS_SUCCESS, or V_STATUS_INVALID_PARAMETER.
+ */
+v_status_t vti_codec_to_message(const vii_msg_t *call, v_status_t overall, int reply,
+                                vedam::v1::Message *wire);
+
+/**
+ * @brief Fill @p call from a protobuf message in one pass.
+ *
+ * @param[in]     wire    Protobuf message
+ * @param[in,out] call    Call with class and verb set
+ * @param[out]    overall Overall status
+ * @param[in,out] mem     Server codec memory, or NULL on a client
+ * @return V_STATUS_SUCCESS, or a failure when the message is bad.
+ */
+v_status_t vti_codec_from_message(const vedam::v1::Message *wire, vii_msg_t *call,
+                                  v_status_t *overall, struct vti_codec_mem *mem);
+
+/**
+ * @brief Dispatch one already parsed message and fill the reply.
+ *
+ * @param[in]     path    NUL-terminated "/<package>.<Service>/<Method>"
+ * @param[in]     req     Request message
+ * @param[out]    resp    Reply message
+ * @param[out]    overall Dispatch status
+ * @param[in,out] mem     Connection-owned codec memory
+ * @return V_STATUS_SUCCESS when a reply was written.
+ */
+v_status_t vti_codec_serve_message(const char *path, const vedam::v1::Message *req,
+                                   vedam::v1::Message *resp, v_status_t *overall,
+                                   struct vti_codec_mem *mem);
 
 namespace google
 {

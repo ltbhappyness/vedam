@@ -61,6 +61,14 @@ v_status_t vlog_open(vuint32_t threshold, vlog_t **out);
 void vlog_close(vlog_t *log);
 
 /**
+ * @brief Return the highest severity number @p log keeps.
+ *
+ * @param[in] log Log, or NULL.
+ * @return The threshold, or 0 when @p log is NULL.
+ */
+vuint32_t vlog_threshold(const vlog_t *log);
+
+/**
  * @brief Post one record on @p log.
  *
  * A null @p log writes nothing. The level is checked against that instance

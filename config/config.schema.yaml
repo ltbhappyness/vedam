@@ -13,15 +13,44 @@ options:
   - name: VEDAM_ENABLE_GRPC
     type: bool
     default: "y"
-    description: TCP transport that speaks the gRPC-shaped HTTP framing.
-  - name: VEDAM_ENABLE_CONNECT
-    type: bool
-    default: "n"
-    description: Connect transport. The body does not open a socket.
+    description: gRPC server and client on HTTP/2 over TCP, from the C++ gRPC library.
   - name: VEDAM_ENABLE_GRPC_UDS
     type: bool
     default: "y"
-    description: Unix-socket transport that uses the same framing as the TCP transport.
+    description: gRPC server and client on a Unix socket beside the record socket.
+  - name: VEDAM_ENABLE_CONNECT
+    type: bool
+    default: "y"
+    description: Connect protocol server on HTTP/2 over TCP.
+  - name: VEDAM_GRPC_LINK
+    type: enum
+    values: [static, shared]
+    default: shared
+    description: Link the gRPC library into libvedam, or load libvedam_grpc.so at init.
+  - name: VEDAM_GRPC_SLOTS
+    type: int
+    min: 1
+    max: 1024
+    default: 8
+    description: Calls one gRPC listener serves at once. Each slot holds its buffers from listen.
+  - name: VEDAM_GRPC_DEADLINE_MS
+    type: int
+    min: 1
+    max: 86400000
+    default: 5000
+    description: Deadline of one gRPC client call.
+  - name: VEDAM_CONNECT_WORKERS
+    type: int
+    min: 1
+    max: 256
+    default: 4
+    description: Connect connections served at once. Each worker is one thread.
+  - name: VEDAM_CONNECT_STREAMS
+    type: int
+    min: 1
+    max: 1024
+    default: 4
+    description: HTTP/2 streams one Connect connection may open at once.
   - name: VEDAM_ENABLE_CONTRACT
     type: bool
     default: "y"

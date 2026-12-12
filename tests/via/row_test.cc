@@ -121,7 +121,7 @@ class Row : public ::testing::Test
   protected:
     void SetUp() override
     {
-        ASSERT_EQ(vedam_init(), V_STATUS_SUCCESS);
+        ASSERT_EQ(vedam_init(NULL), V_STATUS_SUCCESS);
     }
 
     void TearDown() override

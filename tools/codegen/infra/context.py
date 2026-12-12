@@ -9,6 +9,8 @@ from __future__ import annotations
 import pathlib
 
 from .copyright import COPYRIGHT_C, GENERATED_C, GENERATED_PROTO
+from .grpc_client import grpc_client_table
+from .init_schema import load_init_schema
 from .model import VEDAM_UUID_NS, Model, load_model, wrap
 from .schema import VALUE_SLOT_BYTES
 
@@ -109,6 +111,8 @@ def build_context(root: pathlib.Path) -> dict:
         "c_enumerator": c_enumerator,
         "c_doc_lines": c_doc_lines,
         "proto_status_lines": proto_status_lines(model),
+        "init_schema": load_init_schema(root),
+        "grpc_client": grpc_client_table(model),
         "vedam_uuid_ns_c_array": ", ".join(f"0x{b:02x}" for b in VEDAM_UUID_NS.bytes),
         "vedam_uuid_ns_proto_esc": "".join(f"\\x{b:02x}" for b in VEDAM_UUID_NS.bytes),
         "wrap": wrap,

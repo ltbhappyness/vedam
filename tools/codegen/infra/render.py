@@ -7,10 +7,21 @@
 from __future__ import annotations
 
 import pathlib
+import subprocess
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from .emit import EMIT, PER_CLASS, PER_PACKAGE
+
+# These renders are passed through clang-format so the column limit holds.
+_FORMAT = {
+    "src/core/init_params.h",
+    "src/core/init_params.c",
+    "src/vta/grpc/client_table.h",
+    "src/vta/grpc/client_table.cc",
+    "src/vta/grpc/services_table.h",
+    "src/vta/grpc/services_table.cc",
+}
 
 
 def make_env(template_dir: pathlib.Path) -> Environment:
@@ -23,11 +34,26 @@ def make_env(template_dir: pathlib.Path) -> Environment:
     )
 
 
+def _clang_format(text: str, style: pathlib.Path) -> str:
+    proc = subprocess.run(
+        ["clang-format", f"--style=file:{style}"],
+        input=text,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    return proc.stdout
+
+
 def render_tree(env: Environment, ctx: dict) -> dict[str, str]:
     """Return every generated text file, keyed by its path relative to the root."""
+    style = pathlib.Path(env.loader.searchpath[0]).parents[2] / ".clang-format"
     out = {}
     for tmpl, dest in EMIT:
-        out[dest] = env.get_template(tmpl).render(ctx)
+        text = env.get_template(tmpl).render(ctx)
+        if dest in _FORMAT:
+            text = _clang_format(text, style)
+        out[dest] = text
     for cls in ctx["classes"]:
         one = dict(ctx, cls=cls)
         for tmpl, pattern in PER_CLASS:

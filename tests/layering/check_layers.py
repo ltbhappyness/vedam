@@ -55,6 +55,7 @@ ALLOWED = {
         "platform/",
         "core/node.h",
     ],
+    "src/params": ["params/"],
     "src/core": [],
     "include/lib": ["api/vi/types.h", "vii/types.h", "vii/row.h"],
     "include/vii": ["api/vi/", "vii/"],

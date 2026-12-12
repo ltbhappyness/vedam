@@ -14,7 +14,7 @@ TEST(AppApi, InitGetDeinit)
 {
     vi_msg_t msg = {};
 
-    ASSERT_EQ(vedam_init(), V_STATUS_SUCCESS);
+    ASSERT_EQ(vedam_init(NULL), V_STATUS_SUCCESS);
     EXPECT_EQ(vi_system_get(&msg), V_STATUS_SUCCESS);
     EXPECT_EQ(vedam_deinit(), V_STATUS_SUCCESS);
 }

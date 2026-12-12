@@ -18,6 +18,12 @@ EMIT = [
     ("c/classes.c.j2", "src/via/verb_rules.c"),
     ("c/class_uuid.h.j2", "include/vti/class_uuid.h"),
     ("cxx/struct_codec.cc.j2", "src/vta/struct_codec.cc"),
+    ("c/init_params.h.j2", "src/core/init_params.h"),
+    ("c/init_params.c.j2", "src/core/init_params.c"),
+    ("cxx/grpc_client_table.h.j2", "src/vta/grpc/client_table.h"),
+    ("cxx/grpc_client_table.cc.j2", "src/vta/grpc/client_table.cc"),
+    ("cxx/grpc_services.h.j2", "src/vta/grpc/services_table.h"),
+    ("cxx/grpc_services.cc.j2", "src/vta/grpc/services_table.cc"),
     ("proto/types.proto.j2", "proto/vedam/v1/types.proto"),
 ]
 

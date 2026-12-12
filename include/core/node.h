@@ -8,6 +8,7 @@
 #ifndef VEDAM_NODE_H
 #define VEDAM_NODE_H
 
+#include "../../src/core/init_params.h"
 #include "lock/lock.h"
 #include "vii/dispatch.h"
 #include "vti/link.h"
@@ -36,9 +37,9 @@ struct vii_class;
  * registration number. The first add starts it at one. Only initialization
  * writes it, before the first call. @p lock_group is the shared
  * Wait-Die ticket counter, or NULL when this build has no Wait-Die locks.
- * @p log and @p trace are the two queues opened by vedam_init.
- * Each instance holds its own threshold. The log default is warning. The
- * trace default is info.
+ * @p init_params is filled before either queue opens. @p log uses
+ * init_params.log. A disabled log stays NULL. @p trace, when enabled, opens
+ * at info. A disabled trace stays NULL.
  */
 typedef struct vlog vlog_t;
 
@@ -52,6 +53,7 @@ typedef struct vedam_node {
     struct vii_class **classes;
     vuint32_t class_cap;
     vuint32_t next_class_seq;
+    struct init_params init_params;
     vlog_t *log;
     vlog_t *trace;
 } vedam_t;
