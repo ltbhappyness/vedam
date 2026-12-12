@@ -53,6 +53,8 @@ struct connect_pool;
 struct connect_worker {
     struct connect_pool *pool;
     vplatform_thread_t thread;
+    /* Handoff of fd, and stop. Not the pool wake. */
+    struct vplatform_wake *wake;
     _Atomic int busy;
     int fd;
     /* TLS connection, or NULL on plaintext. */

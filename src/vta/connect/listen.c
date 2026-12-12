@@ -19,7 +19,7 @@
 #include <unistd.h>
 
 /**
- * @brief Worker waits for a connection, serves it, then waits again.
+ * @brief Block until this worker is handed a connection or stop is signaled.
  *
  * @param[in] raw Worker
  * @return NULL.
@@ -31,22 +31,28 @@ static void *worker_main(void *raw)
 
     for (;;) {
         struct pollfd pfd;
-        int wake;
         int pr;
 
         if (atomic_load_explicit(&pool->stop, memory_order_acquire) != 0) {
             break;
         }
-        wake = vplatform_wake_fd(pool->wake);
-        pfd.fd = wake;
+        pfd.fd = vplatform_wake_fd(worker->wake);
         pfd.events = POLLIN;
-        pr = poll(&pfd, 1, 50);
+        pfd.revents = 0;
+        if (pfd.fd < 0) {
+            break;
+        }
+        pr = poll(&pfd, 1, -1);
         if (pr < 0 && errno == EINTR) {
             continue;
+        }
+        if (pr < 0) {
+            break;
         }
         if (atomic_load_explicit(&pool->stop, memory_order_acquire) != 0) {
             break;
         }
+        vplatform_wake_clear(worker->wake);
         if (worker->fd >= 0) {
             connect_h2_run(worker);
             if (worker->fd >= 0) {
@@ -60,9 +66,10 @@ static void *worker_main(void *raw)
 }
 
 /**
- * @brief Accept connections and hand each one to a free worker.
+ * @brief Block on the listen socket and the stop wake, then hand off one connection.
  *
- * A full pool closes the new connection at once.
+ * A full pool closes the new connection. The stop wake is not the worker handoff, and this
+ * thread does not clear it.
  *
  * @param[in] raw Pool
  * @return NULL.
@@ -74,7 +81,6 @@ static void *listen_main(void *raw)
     for (;;) {
         struct pollfd pfd[2];
         vuint32_t i;
-        int nfd;
         int pr;
         int cfd;
         int claimed;
@@ -82,14 +88,13 @@ static void *listen_main(void *raw)
         if (atomic_load_explicit(&pool->stop, memory_order_acquire) != 0) {
             break;
         }
-        nfd = 0;
-        pfd[nfd].fd = pool->listen_fd;
-        pfd[nfd].events = POLLIN;
-        nfd++;
-        pfd[nfd].fd = vplatform_wake_fd(pool->wake);
-        pfd[nfd].events = POLLIN;
-        nfd++;
-        pr = poll(pfd, (nfds_t)nfd, 1000);
+        pfd[0].fd = pool->listen_fd;
+        pfd[0].events = POLLIN;
+        pfd[0].revents = 0;
+        pfd[1].fd = vplatform_wake_fd(pool->wake);
+        pfd[1].events = POLLIN;
+        pfd[1].revents = 0;
+        pr = poll(pfd, 2, -1);
         if (atomic_load_explicit(&pool->stop, memory_order_acquire) != 0) {
             break;
         }
@@ -100,7 +105,7 @@ static void *listen_main(void *raw)
             break;
         }
         if ((pfd[1].revents & POLLIN) != 0) {
-            vplatform_wake_clear(pool->wake);
+            break;
         }
         if ((pfd[0].revents & POLLIN) == 0) {
             continue;
@@ -119,7 +124,7 @@ static void *listen_main(void *raw)
             if (atomic_compare_exchange_strong_explicit(
                     &pool->worker[i].busy, &idle, 1, memory_order_acq_rel, memory_order_acquire)) {
                 pool->worker[i].fd = cfd;
-                vplatform_wake_signal(pool->wake);
+                vplatform_wake_signal(pool->worker[i].wake);
                 claimed = 1;
                 break;
             }
@@ -270,6 +275,10 @@ v_status_t connect_pool_start(struct connect_pool *pool, int listen_fd)
             st = V_STATUS_NO_MEMORY;
             goto out_workers;
         }
+        if (vplatform_wake_open(&pool->worker[i].wake) != 0) {
+            st = V_STATUS_FAILURE;
+            goto out_workers;
+        }
         if (vplatform_thread_create(&pool->worker[i].thread, worker_main, &pool->worker[i]) != 0) {
             st = V_STATUS_FAILURE;
             goto out_workers;
@@ -285,9 +294,12 @@ out_workers:
     atomic_store_explicit(&pool->stop, 1, memory_order_release);
     vplatform_wake_signal(pool->wake);
     for (i = 0; i < pool->worker_n; i++) {
+        vplatform_wake_signal(pool->worker[i].wake);
         if (pool->worker[i].thread.handle != NULL) {
             (void)vplatform_thread_join(&pool->worker[i].thread);
         }
+        vplatform_wake_close(pool->worker[i].wake);
+        pool->worker[i].wake = NULL;
         vti_codec_ws_destroy(pool->worker[i].mem.ws);
         vplatform_free(pool->worker[i].stream);
     }
@@ -315,6 +327,9 @@ void connect_pool_stop(struct connect_pool *pool)
     if (pool->wake != NULL) {
         vplatform_wake_signal(pool->wake);
     }
+    for (i = 0; pool->worker != NULL && i < pool->worker_n; i++) {
+        vplatform_wake_signal(pool->worker[i].wake);
+    }
     if (pool->listen_thread.handle != NULL) {
         (void)vplatform_thread_join(&pool->listen_thread);
     }
@@ -326,6 +341,8 @@ void connect_pool_stop(struct connect_pool *pool)
         if (pool->worker[i].thread.handle != NULL) {
             (void)vplatform_thread_join(&pool->worker[i].thread);
         }
+        vplatform_wake_close(pool->worker[i].wake);
+        pool->worker[i].wake = NULL;
         vti_codec_ws_destroy(pool->worker[i].mem.ws);
         vplatform_free(pool->worker[i].stream);
     }

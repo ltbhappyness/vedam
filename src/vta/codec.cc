@@ -964,22 +964,21 @@ static v_status_t dispatch_reply(vii_msg_t *call, v_status_t result, struct vti_
 }
 
 /**
- * @brief Serve one HTTP verb using connection-owned @p mem and @p out_buf.
+ * @brief Decode one vedam.v1.Message into the connection scratch, dispatch it, and serialise the
+ * reply.
  *
- * An unknown service or method produces no body and grpc status 12. A request
- * value that does not fit its slot is answered with V_STATUS_BUFFER_OVERFLOW for
- * that attribute, and the verb does not run.
+ * Origin on the dispatch is external. The reply has no HTTP prefix and no status digit.
  *
- * @param[in]  service     Service name from the path, such as vedam.system.v1.SystemService
- * @param[in]  method      Method name from the path, such as Get
- * @param[in]  body        Request body bytes (grpc frame already stripped)
- * @param[in]  body_len    Length of @p body
- * @param[out] out_buf     Connection-owned response buffer
- * @param[in]  out_cap     Capacity of @p out_buf
- * @param[out] out_len     Response byte count including the five-byte prefix
- * @param[out] grpc_status Static digit string for the trailer
- * @param[in,out] mem      Connection-owned codec memory
- * @return 0 when a response was produced, -1 when the body cannot be read.
+ * @param[in]     uuid     Class UUID
+ * @param[in]     verb     Verb to dispatch
+ * @param[in]     body     Message bytes, or NULL when @p body_len is 0
+ * @param[in]     body_len Length of @p body
+ * @param[out]    out      Serialised reply
+ * @param[in]     out_cap  Capacity of @p out
+ * @param[out]    out_len  Reply length
+ * @param[out]    overall  Status from dispatch
+ * @param[in,out] mem      Connection scratch
+ * @return V_STATUS_SUCCESS when the reply was written, or a failure status.
  */
 extern "C" v_status_t vti_codec_serve(const uint8_t *uuid, v_verb_t verb, const uint8_t *body,
                                       size_t body_len, uint8_t *out, size_t out_cap,
