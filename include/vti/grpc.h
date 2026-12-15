@@ -16,34 +16,11 @@
 extern "C" {
 #endif
 
-/**
- * @brief Load the gRPC module. A missing module leaves the carriers closed.
- *
- * Empty TLS paths are treated as unset. The strings must outlive the module.
- *
- * @param[in] cert Certificate path, or empty.
- * @param[in] key  Private key path, or empty.
- * @param[in] ca   CA path, or empty.
- * @return V_STATUS_SUCCESS, or V_STATUS_NOT_SUPPORTED when the module is absent.
- */
-v_status_t vti_grpc_load(const char *cert, const char *key, const char *ca);
+/** @brief Operations for gRPC on TCP. */
+extern const vti_ops_t vti_grpc_tcp_ops;
 
-/** @brief Forget the gRPC operations. The module stays mapped. */
-void vti_grpc_unload(void);
-
-/**
- * @brief Operations for gRPC on TCP, or NULL when the module is not loaded.
- *
- * @return Operations pointer, or NULL.
- */
-const vti_ops_t *vti_grpc_tcp_ops(void);
-
-/**
- * @brief Operations for gRPC on a Unix socket, or NULL when the module is not loaded.
- *
- * @return Operations pointer, or NULL.
- */
-const vti_ops_t *vti_grpc_uds_ops(void);
+/** @brief Operations for gRPC on a Unix socket. */
+extern const vti_ops_t vti_grpc_uds_ops;
 
 /**
  * @brief Bound address of a gRPC listen descriptor.
@@ -59,7 +36,7 @@ const char *vti_grpc_bound(vti_desc_t *desc);
  * @param[in]  desc Listen descriptor
  * @param[out] buf  Destination
  * @param[in]  cap  Size of @p buf
- * @return V_STATUS_SUCCESS, or V_STATUS_NOT_SUPPORTED when the module is absent.
+ * @return V_STATUS_SUCCESS, or V_STATUS_NOT_SUPPORTED when @p desc is not listening.
  */
 v_status_t vti_grpc_last_peer(vti_desc_t *desc, char *buf, size_t cap);
 

@@ -33,6 +33,10 @@ struct init_params {
             char host[128];
             vuint16_t port;
         } connect;
+        struct {
+            char host[128];
+            vuint16_t port;
+        } h3;
     } listen;
     struct {
         char cert[256];

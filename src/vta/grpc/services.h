@@ -9,8 +9,10 @@
 #define VTA_GRPC_SERVICES_H
 
 #include "client_table.h"
-#include "module.h"
 #include "services_table.h"
+
+#include "vti/codec.h"
+#include "vti/vti.h"
 
 #include <grpcpp/grpcpp.h>
 

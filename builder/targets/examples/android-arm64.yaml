@@ -1,0 +1,8 @@
+# Android has no apt. The AAR must declare the native libraries the app
+# packages. Set ndk_path, or export ANDROID_NDK_HOME. This file does not
+# download the NDK. Will be tested later. Pair it with a profile C config.
+name: android-arm64
+triple: aarch64-linux-android
+profile: C
+package: aar
+ndk_path: ""

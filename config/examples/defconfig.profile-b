@@ -3,11 +3,11 @@
 # A changed copy of Vedam is not called Vedam.
 # An application that only calls Vedam keeps its own license. See LICENSE.
 
-VEDAM_NODE_PROFILE=A
+VEDAM_NODE_PROFILE=B
 VEDAM_ENABLE_GRPC=y
 VEDAM_ENABLE_GRPC_UDS=y
 VEDAM_ENABLE_CONNECT=y
-VEDAM_GRPC_LINK=shared
+VEDAM_ENABLE_H3=y
 VEDAM_ENABLE_CONTRACT=y
 # VEDAM_ENABLE_CONTRACT_ENGINE is not set
 VEDAM_ENABLE_PLUGIN=y

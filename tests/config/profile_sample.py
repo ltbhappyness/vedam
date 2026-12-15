@@ -20,7 +20,7 @@ def samples(root: pathlib.Path) -> list[pathlib.Path]:
     letters = ["a", "b", "c", "d"]
     if shutil.which("emcc") is not None:
         letters.append("e")
-    return [root / "config" / f"defconfig.profile-{letter}" for letter in letters]
+    return [root / "config" / "examples" / f"defconfig.profile-{letter}" for letter in letters]
 
 
 def main() -> int:

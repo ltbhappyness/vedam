@@ -71,8 +71,7 @@ grpc::Status grpc_unary(GrpcListen *ln, grpc::ServerContext *ctx, const char *pa
     v_status_t st;
     int index;
 
-    if (ln == nullptr || ctx == nullptr || path == nullptr || req == nullptr || resp == nullptr ||
-        vti_grpc_imp == nullptr) {
+    if (ln == nullptr || ctx == nullptr || path == nullptr || req == nullptr || resp == nullptr) {
         return grpc::Status(grpc::StatusCode::INTERNAL, "internal");
     }
     index = claim_slot(ln);

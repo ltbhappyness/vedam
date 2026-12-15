@@ -12,6 +12,9 @@
 
 extern const vti_ops_t vti_connect_ops;
 
+/** @brief Operations for Connect on HTTP/3. */
+extern const vti_ops_t vti_h3_ops;
+
 /**
  * @brief Bound address of a Connect listen descriptor.
  *
@@ -19,5 +22,13 @@ extern const vti_ops_t vti_connect_ops;
  * @return Host and port, or NULL when @p desc is not listening.
  */
 const char *vti_connect_bound(vti_desc_t *desc);
+
+/**
+ * @brief Bound address of an HTTP/3 listen descriptor.
+ *
+ * @param[in] desc Listen descriptor
+ * @return Host and port, or NULL when @p desc is not listening.
+ */
+const char *vti_h3_bound(vti_desc_t *desc);
 
 #endif /* VTI_CONNECT_H */

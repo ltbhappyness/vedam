@@ -7,6 +7,12 @@
  */
 #include "services.h"
 
+#include "core/node.h"
+#include "util/log.h"
+#include "vti/addr.h"
+#include "vti/codec.h"
+#include "vti/uds.h"
+
 #include <grpcpp/grpcpp.h>
 #include <grpcpp/security/server_credentials.h>
 
@@ -23,6 +29,34 @@ namespace
 {
 
 enum { TARGET_MAX = 160, GRPC_LOG_CAP = 192 };
+
+/**
+ * @brief Return one configured PEM path, or NULL when it is empty.
+ *
+ * @param[in] which 0 is the certificate, 1 is the key, and 2 is the CA.
+ * @return Path, or NULL.
+ */
+const char *tls_path(int which)
+{
+    const vedam_t *node;
+    const char *text;
+
+    node = vedam_node();
+    if (node == nullptr) {
+        return nullptr;
+    }
+    if (which == 0) {
+        text = node->init_params.tls.cert;
+    } else if (which == 1) {
+        text = node->init_params.tls.key;
+    } else {
+        text = node->init_params.tls.ca;
+    }
+    if (text == nullptr || text[0] == '\0') {
+        return nullptr;
+    }
+    return text;
+}
 
 /**
  * @brief Read a PEM file into @p out.
@@ -141,12 +175,12 @@ v_status_t server_creds(const char *address, int is_uds,
         *creds = grpc::InsecureServerCredentials();
         return V_STATUS_SUCCESS;
     }
-    cert_path = vti_grpc_imp->tls_cert;
-    key_path = vti_grpc_imp->tls_key;
-    ca_path = vti_grpc_imp->tls_ca;
+    cert_path = tls_path(0);
+    key_path = tls_path(1);
+    ca_path = tls_path(2);
     if (cert_path == nullptr && key_path == nullptr) {
-        if (vti_grpc_imp->addr_loopback(address) == 0) {
-            vti_grpc_imp->log_error("grpc listen refused without tls");
+        if (vti_addr_loopback(address) == 0) {
+            vlog_error("grpc listen refused without tls");
             return V_STATUS_CAPABILITY_DENIED;
         }
         *creds = grpc::InsecureServerCredentials();
@@ -154,7 +188,7 @@ v_status_t server_creds(const char *address, int is_uds,
     }
     if (cert_path == nullptr || key_path == nullptr || read_pem(cert_path, &cert) == 0 ||
         read_pem(key_path, &key) == 0) {
-        vti_grpc_imp->log_error("grpc tls certificate or key is unreadable");
+        vlog_error("grpc tls certificate or key is unreadable");
         return V_STATUS_FAILURE;
     }
     pair.cert_chain = cert;
@@ -162,7 +196,7 @@ v_status_t server_creds(const char *address, int is_uds,
     opts.pem_key_cert_pairs.push_back(pair);
     if (ca_path != nullptr) {
         if (read_pem(ca_path, &ca) == 0) {
-            vti_grpc_imp->log_error("grpc tls ca is unreadable");
+            vlog_error("grpc tls ca is unreadable");
             return V_STATUS_FAILURE;
         }
         opts.pem_root_certs = ca;
@@ -182,12 +216,12 @@ void free_slots(GrpcListen *ln)
 {
     uint32_t i;
 
-    if (ln == nullptr || vti_grpc_imp == nullptr) {
+    if (ln == nullptr) {
         return;
     }
     for (i = 0; i < ln->slot_n; i++) {
         if (ln->slot[i].mem.ws != nullptr) {
-            vti_grpc_imp->ws_destroy(ln->slot[i].mem.ws);
+            vti_codec_ws_destroy(ln->slot[i].mem.ws);
             ln->slot[i].mem.ws = nullptr;
         }
     }
@@ -214,12 +248,12 @@ v_status_t listen_common(vti_desc_t *desc, const char *target, int is_uds)
     uint32_t i;
     int port = 0;
 
-    if (desc == nullptr || vti_grpc_imp == nullptr) {
+    if (desc == nullptr) {
         return V_STATUS_INVALID_PARAMETER;
     }
     ln = std::make_unique<GrpcListen>(VEDAM_GRPC_SLOTS);
     for (i = 0; i < ln->slot_n; i++) {
-        ln->slot[i].mem.ws = vti_grpc_imp->ws_create();
+        ln->slot[i].mem.ws = vti_codec_ws_create();
         if (ln->slot[i].mem.ws == nullptr) {
             free_slots(ln.get());
             return V_STATUS_NO_MEMORY;
@@ -232,7 +266,7 @@ v_status_t listen_common(vti_desc_t *desc, const char *target, int is_uds)
                 return V_STATUS_FAILURE;
             }
             std::snprintf(ln->uds_path, sizeof(ln->uds_path), "%s", target);
-        } else if (vti_grpc_imp->uds_path(ln->uds_path, sizeof(ln->uds_path)) != 0 ||
+        } else if (vti_uds_path(ln->uds_path, sizeof(ln->uds_path)) != 0 ||
                    grpc_sock_name(ln->uds_path, sizeof(ln->uds_path)) == 0) {
             free_slots(ln.get());
             return V_STATUS_FAILURE;
@@ -273,7 +307,7 @@ v_status_t listen_common(vti_desc_t *desc, const char *target, int is_uds)
     desc->ctx = box.release();
     std::snprintf(line, sizeof(line), "grpc listen %s",
                   static_cast<GrpcCtx *>(desc->ctx)->ln->bound);
-    vti_grpc_imp->log_info(line);
+    vlog_info("%s", line);
     return V_STATUS_SUCCESS;
 }
 
@@ -301,12 +335,10 @@ extern "C" v_status_t grpc_ops_close(vti_desc_t *desc)
             box->ln->server->Shutdown(std::chrono::system_clock::now() + std::chrono::seconds(1));
             box->ln->server->Wait();
         }
-        if (vti_grpc_imp != nullptr) {
-            for (i = 0; i < box->ln->slot_n; i++) {
-                if (box->ln->slot[i].mem.ws != nullptr) {
-                    vti_grpc_imp->ws_destroy(box->ln->slot[i].mem.ws);
-                    box->ln->slot[i].mem.ws = nullptr;
-                }
+        for (i = 0; i < box->ln->slot_n; i++) {
+            if (box->ln->slot[i].mem.ws != nullptr) {
+                vti_codec_ws_destroy(box->ln->slot[i].mem.ws);
+                box->ln->slot[i].mem.ws = nullptr;
             }
         }
         if (box->ln->uds_path[0] != '\0') {
@@ -364,7 +396,7 @@ extern "C" v_status_t grpc_ops_listen_uds(vti_desc_t *desc, const char *address)
  * @param[in] desc Listen descriptor
  * @return Bound string, or NULL.
  */
-extern "C" const char *vti_grpc_table_bound(vti_desc_t *desc)
+extern "C" const char *vti_grpc_bound(vti_desc_t *desc)
 {
     GrpcCtx *box;
 
@@ -386,7 +418,7 @@ extern "C" const char *vti_grpc_table_bound(vti_desc_t *desc)
  * @param[in]  cap  Size of @p buf
  * @return V_STATUS_SUCCESS, or V_STATUS_NOT_SUPPORTED when @p desc is not listening.
  */
-extern "C" v_status_t vti_grpc_table_peer(vti_desc_t *desc, char *buf, size_t cap)
+extern "C" v_status_t vti_grpc_last_peer(vti_desc_t *desc, char *buf, size_t cap)
 {
     GrpcCtx *box;
 
@@ -402,7 +434,7 @@ extern "C" v_status_t vti_grpc_table_peer(vti_desc_t *desc, char *buf, size_t ca
     return V_STATUS_SUCCESS;
 }
 
-extern "C" const vti_ops_t vti_grpc_tcp_table = {
+extern "C" const vti_ops_t vti_grpc_tcp_ops = {
     .close = grpc_ops_close,
     .listen = grpc_ops_listen_tcp,
     .accept = grpc_ops_accept,
@@ -410,7 +442,7 @@ extern "C" const vti_ops_t vti_grpc_tcp_table = {
     .call = grpc_client_call,
 };
 
-extern "C" const vti_ops_t vti_grpc_uds_table = {
+extern "C" const vti_ops_t vti_grpc_uds_ops = {
     .close = grpc_ops_close,
     .listen = grpc_ops_listen_uds,
     .accept = grpc_ops_accept,

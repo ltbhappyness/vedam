@@ -1,0 +1,10 @@
+# Profile E. Transport stays with the host page. Pair this file with
+# config/examples/defconfig.profile-e, which leaves gRPC, nghttp2, and HTTP/3 unset.
+# The path is not stored in this file.
+# Will be tested later. emscripten is the toolchain already on this machine
+# when $HOME/emsdk exists.
+name: wasm-emscripten
+triple: wasm32-unknown-emscripten
+profile: E
+package: tar
+emscripten: /home/vm1/emsdk

@@ -1,4 +1,5 @@
 # Profile E product. emcc is required. The host archives and vedamd are not built here.
+# This list does not link ngtcp2, nghttp3, gnutls, nghttp2, or gRPC.
 # VEDAM_EMCC is a path passed on the cmake command line. Otherwise emcc is taken from PATH.
 
 if(VEDAM_EMCC)

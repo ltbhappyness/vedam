@@ -23,7 +23,7 @@
 #if VEDAM_ENABLE_GRPC || VEDAM_ENABLE_GRPC_UDS
 #include "vti/grpc.h"
 #endif
-#if VEDAM_ENABLE_CONNECT
+#if VEDAM_ENABLE_CONNECT || VEDAM_ENABLE_H3
 #include "vti/connect.h"
 #endif
 #endif
@@ -80,9 +80,6 @@ static void close_links(vedam_t *node)
         }
     }
     vtrace_exit();
-#if !VEDAM_NODE_PROFILE_E && (VEDAM_ENABLE_GRPC || VEDAM_ENABLE_GRPC_UDS)
-    vti_grpc_unload();
-#endif
 }
 
 /**
@@ -272,8 +269,8 @@ static v_status_t boot_optional(vedam_t *node, int link, vti_carrier_kind_t kind
  * @brief Reset the three links and add the carriers this profile builds.
  *
  * Profile E adds the direct carrier only. Any other profile also adds the
- * record socket, and the optional gRPC and Connect carriers when those flags
- * are set.
+ * record socket, and the optional gRPC, Connect, and HTTP/3 carriers when
+ * those flags are set.
  *
  * @param[in,out] node Process node
  * @return V_STATUS_SUCCESS, or the first reset or add failure.
@@ -303,34 +300,14 @@ static v_status_t open_links(vedam_t *node)
     if (rc != V_STATUS_SUCCESS) {
         return rc;
     }
-#if VEDAM_ENABLE_GRPC || VEDAM_ENABLE_GRPC_UDS
-    (void)vti_grpc_load(node->init_params.tls.cert, node->init_params.tls.key,
-                        node->init_params.tls.ca);
-#endif
 #if VEDAM_ENABLE_GRPC_UDS
-    {
-        const vti_ops_t *ops;
-
-        ops = vti_grpc_uds_ops();
-        if (ops == NULL) {
-            ops = &vti_absent_ops;
-        }
-        rc = vti_link_add(&node->link[VTI_LINK_IPC], VTI_CARRIER_KIND_GRPC_UDS, ops);
-    }
+    rc = vti_link_add(&node->link[VTI_LINK_IPC], VTI_CARRIER_KIND_GRPC_UDS, &vti_grpc_uds_ops);
     if (rc != V_STATUS_SUCCESS) {
         return rc;
     }
 #endif /* VEDAM_ENABLE_GRPC_UDS */
 #if VEDAM_ENABLE_GRPC
-    {
-        const vti_ops_t *ops;
-
-        ops = vti_grpc_tcp_ops();
-        if (ops == NULL) {
-            ops = &vti_absent_ops;
-        }
-        rc = vti_link_add(&node->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_H2, ops);
-    }
+    rc = vti_link_add(&node->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_H2, &vti_grpc_tcp_ops);
     if (rc != V_STATUS_SUCCESS) {
         return rc;
     }
@@ -341,6 +318,12 @@ static v_status_t open_links(vedam_t *node)
         return rc;
     }
 #endif /* VEDAM_ENABLE_CONNECT */
+#if VEDAM_ENABLE_H3
+    rc = vti_link_add(&node->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_H3, &vti_h3_ops);
+    if (rc != V_STATUS_SUCCESS) {
+        return rc;
+    }
+#endif /* VEDAM_ENABLE_H3 */
 #endif /* !VEDAM_NODE_PROFILE_E */
     return V_STATUS_SUCCESS;
 }
@@ -399,7 +382,8 @@ static v_status_t format_listen(const char *host, vuint16_t port, char *buf, siz
 /**
  * @brief Listen on the carriers open_links added.
  *
- * The record socket is required. gRPC and Connect stay closed when listen fails.
+ * The record socket is required. gRPC, Connect, and HTTP/3 stay closed when
+ * listen fails.
  *
  * @param[in,out] node Process node
  * @return V_STATUS_SUCCESS, or the record-socket listen failure.
@@ -450,6 +434,18 @@ static v_status_t boot_links(vedam_t *node)
             return rc;
         }
         (void)boot_optional(node, VTI_LINK_REMOTE, VTI_CARRIER_KIND_CONNECT, connect_listen);
+    }
+#endif
+#if VEDAM_ENABLE_H3
+    {
+        char h3_listen[LISTEN_TEXT_CAP];
+
+        rc = format_listen(node->init_params.listen.h3.host, node->init_params.listen.h3.port,
+                           h3_listen, sizeof(h3_listen));
+        if (rc != V_STATUS_SUCCESS) {
+            return rc;
+        }
+        (void)boot_optional(node, VTI_LINK_REMOTE, VTI_CARRIER_KIND_H3, h3_listen);
     }
 #endif
 #endif /* !VEDAM_NODE_PROFILE_E */

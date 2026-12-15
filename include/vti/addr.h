@@ -8,6 +8,10 @@
 #ifndef VTI_ADDR_H
 #define VTI_ADDR_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * @brief Non-zero when @p address names this machine only.
  *
@@ -17,5 +21,9 @@
  * @return Non-zero when the address is loopback.
  */
 int vti_addr_loopback(const char *address);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* VTI_ADDR_H */

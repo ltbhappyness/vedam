@@ -1,5 +1,7 @@
 /build/
 /install/
+/release/
+/builder/work/
 /.cache/
 /.idea/
 /.vscode/

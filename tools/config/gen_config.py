@@ -206,9 +206,6 @@ def render_header(options: list[dict], values: dict[str, object]) -> str:
             letter = str(value)
             lines.append(f"#define VEDAM_NODE_PROFILE {CLASS_NUMBER[letter]}")
             lines.append(f"#define VEDAM_NODE_PROFILE_{letter} 1")
-        elif name == "VEDAM_GRPC_LINK":
-            static_link = 1 if value == "static" else 0
-            lines.append(f"#define VEDAM_GRPC_LINK_STATIC {static_link}")
     lines.append("")
     lines.append("#endif /* VEDAM_CONFIG_H */")
     lines.append("")

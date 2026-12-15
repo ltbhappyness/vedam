@@ -34,12 +34,11 @@ def free_port() -> int:
 
 def main() -> None:
     """Generate the stub, start vedamd, and compare two Get replies."""
-    if len(sys.argv) != 5:
-        fail("usage: client.py <vedamd> <module> <build> <proto>")
+    if len(sys.argv) != 4:
+        fail("usage: client.py <vedamd> <build> <proto>")
     vedamd = sys.argv[1]
-    module = sys.argv[2]
-    build = Path(sys.argv[3])
-    proto = Path(sys.argv[4])
+    build = Path(sys.argv[2])
+    proto = Path(sys.argv[3])
     out = build / "grpc_py"
     out.mkdir(parents=True, exist_ok=True)
     for rel in ("vedam", "vedam/v1", "vedam/system", "vedam/system/v1"):
@@ -75,7 +74,6 @@ def main() -> None:
     )
     env = os.environ.copy()
     env["XDG_RUNTIME_DIR"] = runtime
-    env["VEDAM_GRPC_MODULE"] = module
     proc = subprocess.Popen(
         [vedamd, "-f", "--init", str(init)],
         stdout=subprocess.DEVNULL,

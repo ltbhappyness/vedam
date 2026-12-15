@@ -43,6 +43,23 @@ fields:
             max: 65535
             default: 0
             description: TCP port.
+      - name: h3
+        kind: object
+        description: Connect listener on HTTP/3.
+        fields:
+          - name: host
+            kind: scalar
+            vedam: text
+            max_len: 128
+            default: "127.0.0.1"
+            description: UDP host.
+          - name: port
+            kind: scalar
+            vedam: u16
+            min: 0
+            max: 65535
+            default: 0
+            description: UDP port.
   - name: tls
     kind: object
     description: PEM paths. Empty leaves the listener on loopback in plaintext.

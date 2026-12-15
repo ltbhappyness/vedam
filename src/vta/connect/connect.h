@@ -15,6 +15,7 @@
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
 
 struct connect_req {
     uint8_t is_post;
@@ -79,7 +80,23 @@ struct connect_pool {
 
 void connect_serve(const struct connect_req *req, struct connect_resp *resp,
                    struct vti_codec_mem *mem);
+int connect_write_all(struct connect_worker *w, const uint8_t *buf, size_t len);
+ssize_t connect_read_some(struct connect_worker *w, uint8_t *buf, size_t cap);
 void connect_h2_run(struct connect_worker *w);
+
+/**
+ * @brief Serve HTTP/1.1 Connect requests that already started in @p prefix.
+ *
+ * Keeps the socket open for another request when the client asks to stay.
+ * Closes the exchange on Connection: close or on an error. The caller closes
+ * the socket.
+ *
+ * @param[in,out] w          Worker. fd is the accepted socket.
+ * @param[in]     prefix     Bytes already read from the socket.
+ * @param[in]     prefix_len Count of @p prefix.
+ * @return 0 when the exchange finished, -1 on an error.
+ */
+int connect_h1_run(struct connect_worker *w, const uint8_t *prefix, size_t prefix_len);
 int connect_bind_tcp(const char *address, char *bound, size_t bound_cap);
 v_status_t connect_pool_start(struct connect_pool *pool, int listen_fd);
 void connect_pool_stop(struct connect_pool *pool);

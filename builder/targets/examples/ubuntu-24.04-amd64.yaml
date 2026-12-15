@@ -1,0 +1,12 @@
+# Host Ubuntu 24.04. The toolchain and the sysroot are the compiler on this
+# machine and /. Nothing is downloaded. Pair this file with
+# config/examples/defconfig.profile-c. The path is not stored in this file.
+name: ubuntu-24.04-amd64
+triple: x86_64-linux-gnu
+profile: C
+package: deb
+toolchain:
+  kind: host
+  cc: /usr/bin/gcc
+  cxx: /usr/bin/g++
+sysroot: /

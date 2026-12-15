@@ -1,0 +1,13 @@
+# The owner fills toolchain and sysroot with a URL or a path.
+# cbuild does not download a placeholder, and it does not fail when rpmbuild
+# is absent.
+name: rhel-9-x86_64
+triple: x86_64-redhat-linux
+profile: C
+package: rpm
+toolchain:
+  url: ""
+  path: ""
+sysroot:
+  url: ""
+  path: ""

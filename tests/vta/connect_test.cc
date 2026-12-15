@@ -306,43 +306,148 @@ TEST(ConnectCarrier, TwoStreamsOneConnection)
     EXPECT_EQ(vedam_deinit(), V_STATUS_SUCCESS);
 }
 
-TEST(ConnectCarrier, Http11Is505)
+bool read_http(int fd, std::string *head, std::string *body)
 {
+    char buf[256];
+    std::string raw;
+    ssize_t n;
+    size_t mark;
+    size_t length = 0;
+    const char *cl;
+
+    while ((mark = raw.find("\r\n\r\n")) == std::string::npos) {
+        n = read(fd, buf, sizeof(buf));
+        if (n <= 0) {
+            return false;
+        }
+        raw.append(buf, static_cast<size_t>(n));
+    }
+    *head = raw.substr(0, mark);
+    *body = raw.substr(mark + 4);
+    cl = std::strstr(head->c_str(), "content-length:");
+    if (cl != nullptr) {
+        length =
+            static_cast<size_t>(std::strtoul(cl + std::strlen("content-length:"), nullptr, 10));
+    }
+    while (body->size() < length) {
+        n = read(fd, buf, sizeof(buf));
+        if (n <= 0) {
+            return false;
+        }
+        body->append(buf, static_cast<size_t>(n));
+    }
+    if (body->size() > length) {
+        body->resize(length);
+    }
+    return true;
+}
+
+bool decode_profile(const std::string &body, vint32_t *profile)
+{
+    v_attr_t attr = {};
+    v_status_t status = V_STATUS_FAILURE;
+    vi_msg_t vim = {};
+    vii_msg_t msg = {};
+    vti_codec_ws_t *ws;
+    v_status_t overall = V_STATUS_FAILURE;
+
+    ws = vti_codec_ws_create();
+    if (ws == nullptr) {
+        return false;
+    }
+    vim.attr_count = 1;
+    vim.attr_list = &attr;
+    vim.status_list = &status;
+    msg.class_id = V_CLASS_SYSTEM;
+    msg.verb = V_VERB_GET;
+    msg.major = VII_SYSTEM_MAJOR;
+    msg.minor = VII_SYSTEM_MINOR;
+    msg.msg = &vim;
+    if (vti_codec_decode(reinterpret_cast<const uint8_t *>(body.data()), body.size(), &msg,
+                         &overall, ws, nullptr) != V_STATUS_SUCCESS) {
+        vti_codec_ws_destroy(ws);
+        return false;
+    }
+    vti_codec_ws_destroy(ws);
+    if (overall != V_STATUS_SUCCESS ||
+        attr.id != static_cast<v_attr_id_t>(VI_SYSTEM_ATTR_NODE_PROFILE)) {
+        return false;
+    }
+    *profile = attr.value.s32;
+    return true;
+}
+
+TEST(ConnectCarrier, Http11GetMatchesLocal)
+{
+    vint32_t local = 0;
+    v_attr_t attr = {};
+    v_status_t status = V_STATUS_FAILURE;
+    vi_msg_t vim = {};
     const char *bound;
     const char *colon;
     unsigned long port;
     int fd;
     struct sockaddr_in addr;
-    char buf[256];
-    std::string reply;
-    ssize_t n;
-    const char request[] = "POST /vedam.system.v1.SystemService/Get HTTP/1.1\r\n"
-                           "Host: 127.0.0.1\r\n"
-                           "content-length: 0\r\n"
-                           "\r\n";
+    struct timeval tv;
+    std::string req_path = "/tmp/vedam-h1-req";
+    std::ifstream in;
+    std::string payload;
+    std::string head;
+    std::string body;
+    vint32_t remote = 0;
+    char request[512];
+    int n;
+    int i;
 
     ASSERT_EQ(vedam_init(NULL), V_STATUS_SUCCESS);
+    attr.id = VI_SYSTEM_ATTR_NODE_PROFILE;
+    vim.attr_count = 1;
+    vim.attr_list = &attr;
+    vim.status_list = &status;
+    ASSERT_EQ(vi_system_get(&vim), V_STATUS_SUCCESS);
+    local = attr.value.s32;
     bound = connect_address();
     ASSERT_NE(bound, nullptr);
+    ASSERT_TRUE(write_get(req_path));
+    in.open(req_path, std::ios::binary);
+    payload.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    in.close();
     colon = std::strrchr(bound, ':');
     ASSERT_NE(colon, nullptr);
     port = std::strtoul(colon + 1, nullptr, 10);
     fd = socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_GE(fd, 0);
+    tv.tv_sec = 5;
+    tv.tv_usec = 0;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     std::memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
     addr.sin_port = htons(static_cast<uint16_t>(port));
     inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
     ASSERT_EQ(connect(fd, reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr)), 0);
-    ASSERT_EQ(write(fd, request, sizeof(request) - 1), static_cast<ssize_t>(sizeof(request) - 1));
-    while ((n = read(fd, buf, sizeof(buf))) > 0) {
-        reply.append(buf, static_cast<size_t>(n));
-        if (reply.find("\r\n\r\n") != std::string::npos) {
-            break;
-        }
+    for (i = 0; i < 2; i++) {
+        const char *connection = i == 0 ? "keep-alive" : "close";
+
+        n = std::snprintf(request, sizeof(request),
+                          "POST /vedam.system.v1.SystemService/Get HTTP/1.1\r\n"
+                          "Host: 127.0.0.1\r\n"
+                          "content-type: application/proto\r\n"
+                          "connect-protocol-version: 1\r\n"
+                          "content-length: %zu\r\n"
+                          "connection: %s\r\n"
+                          "\r\n",
+                          payload.size(), connection);
+        ASSERT_GT(n, 0);
+        ASSERT_LT(static_cast<size_t>(n), sizeof(request));
+        ASSERT_EQ(write(fd, request, static_cast<size_t>(n)), static_cast<ssize_t>(n));
+        ASSERT_EQ(write(fd, payload.data(), payload.size()), static_cast<ssize_t>(payload.size()));
+        ASSERT_TRUE(read_http(fd, &head, &body)) << head;
+        EXPECT_NE(head.find("200"), std::string::npos) << head;
+        ASSERT_TRUE(decode_profile(body, &remote)) << body.size();
+        EXPECT_EQ(remote, local);
     }
     close(fd);
-    EXPECT_NE(reply.find("505"), std::string::npos);
+    std::remove(req_path.c_str());
     EXPECT_EQ(vedam_deinit(), V_STATUS_SUCCESS);
 }
 

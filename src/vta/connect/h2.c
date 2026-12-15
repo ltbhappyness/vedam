@@ -42,7 +42,7 @@ static int name_is(const uint8_t *name, size_t nlen, const char *text)
  * @param[in] len Count
  * @return 0 on success, -1 on failure.
  */
-static int write_all(struct connect_worker *w, const uint8_t *buf, size_t len)
+int connect_write_all(struct connect_worker *w, const uint8_t *buf, size_t len)
 {
     size_t off;
 
@@ -80,7 +80,7 @@ static int write_all(struct connect_worker *w, const uint8_t *buf, size_t len)
  * @param[in]  cap Capacity
  * @return Byte count, 0 on close, or -1 on error.
  */
-static ssize_t read_some(struct connect_worker *w, uint8_t *buf, size_t cap)
+ssize_t connect_read_some(struct connect_worker *w, uint8_t *buf, size_t cap)
 {
     ssize_t n;
 
@@ -339,7 +339,7 @@ static int send_pending(struct connect_worker *w, nghttp2_session *session)
         if (n < 0) {
             return -1;
         }
-        if (write_all(w, data, (size_t)n) != 0) {
+        if (connect_write_all(w, data, (size_t)n) != 0) {
             return -1;
         }
     }
@@ -401,8 +401,6 @@ void connect_h2_run(struct connect_worker *w)
     uint8_t magic[NGHTTP2_CLIENT_MAGIC_LEN];
     size_t got;
     vuint32_t i;
-    static const char gone[] =
-        "HTTP/1.1 505 HTTP Version Not Supported\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
 
     if (w == NULL || w->fd < 0) {
         return;
@@ -422,14 +420,14 @@ void connect_h2_run(struct connect_worker *w)
         if (pr <= 0) {
             goto out_close;
         }
-        n = read_some(w, magic + got, sizeof(magic) - got);
+        n = connect_read_some(w, magic + got, sizeof(magic) - got);
         if (n <= 0) {
             goto out_close;
         }
         got += (size_t)n;
     }
     if (memcmp(magic, NGHTTP2_CLIENT_MAGIC, sizeof(magic)) != 0) {
-        (void)write_all(w, (const uint8_t *)gone, sizeof(gone) - 1);
+        (void)connect_h1_run(w, magic, sizeof(magic));
         goto out_close;
     }
     if (nghttp2_session_callbacks_new(&cbs) != 0) {
@@ -486,7 +484,7 @@ void connect_h2_run(struct connect_worker *w)
         if ((pfd[0].revents & POLLIN) == 0) {
             continue;
         }
-        n = read_some(w, w->rx, sizeof(w->rx));
+        n = connect_read_some(w, w->rx, sizeof(w->rx));
         if (n <= 0) {
             break;
         }

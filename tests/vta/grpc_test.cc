@@ -420,43 +420,6 @@ TEST(GrpcCarrier, NonLoopbackRefused)
     EXPECT_EQ(vedam_deinit(), V_STATUS_SUCCESS);
 }
 
-TEST(GrpcModule, MissingModuleKeepsInit)
-{
-    const char *saved;
-    std::string keep;
-    vint32_t h2;
-    vint32_t grpc_uds;
-    vint32_t connect;
-    vti_desc_t *tx;
-
-    saved = std::getenv("VEDAM_GRPC_MODULE");
-    if (saved != nullptr) {
-        keep = saved;
-    }
-    ASSERT_EQ(setenv("VEDAM_GRPC_MODULE", "/nonexistent/libvedam_grpc.so", 1), 0);
-    ASSERT_EQ(vedam_init(NULL), V_STATUS_SUCCESS);
-    h2 = vti_link_find(&vedam_node()->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_H2);
-    grpc_uds = vti_link_find(&vedam_node()->link[VTI_LINK_IPC], VTI_CARRIER_KIND_GRPC_UDS);
-    connect = vti_link_find(&vedam_node()->link[VTI_LINK_REMOTE], VTI_CARRIER_KIND_CONNECT);
-    ASSERT_GE(h2, 0);
-    ASSERT_GE(grpc_uds, 0);
-    EXPECT_EQ(vedam_node()->link[VTI_LINK_REMOTE].carrier[h2]->opened, 0);
-    EXPECT_EQ(vedam_node()->link[VTI_LINK_IPC].carrier[grpc_uds]->opened, 0);
-    EXPECT_EQ(vedam_node()->link[VTI_LINK_IPC].carrier[0]->opened, 1);
-    ASSERT_GE(connect, 0);
-    EXPECT_EQ(vedam_node()->link[VTI_LINK_REMOTE].carrier[connect]->opened, 1);
-    tx = vti_open(VTI_LINK_REMOTE, VTI_CARRIER_KIND_H2);
-    ASSERT_NE(tx, nullptr);
-    EXPECT_NE(vti_call(tx, nullptr), V_STATUS_SUCCESS);
-    vti_close(tx);
-    EXPECT_EQ(vedam_deinit(), V_STATUS_SUCCESS);
-    if (keep.empty()) {
-        unsetenv("VEDAM_GRPC_MODULE");
-    } else {
-        setenv("VEDAM_GRPC_MODULE", keep.c_str(), 1);
-    }
-}
-
 namespace
 {
 

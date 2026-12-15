@@ -21,12 +21,11 @@ options:
   - name: VEDAM_ENABLE_CONNECT
     type: bool
     default: "y"
-    description: Connect protocol server on HTTP/2 over TCP.
-  - name: VEDAM_GRPC_LINK
-    type: enum
-    values: [static, shared]
-    default: shared
-    description: Link the gRPC library into libvedam, or load libvedam_grpc.so at init.
+    description: Connect protocol server on HTTP/2 over TCP, including HTTP/1.1 on the same socket.
+  - name: VEDAM_ENABLE_H3
+    type: bool
+    default: "y"
+    description: Connect on HTTP/3. Shared ngtcp2, nghttp3, and the GnuTLS crypto helper.
   - name: VEDAM_GRPC_SLOTS
     type: int
     min: 1

@@ -17,43 +17,20 @@ FetchContent_MakeAvailable(googletest)
 
 function(vedam_test name)
     cmake_parse_arguments(OPT "NODE" "" "SOURCES;LIBS" ${ARGN})
-    set(vedam_test_libs ${OPT_LIBS})
-    # The gRPC module is loaded into libvedam.so. A test that also links the
-    # static archive would register the protobuf messages twice.
-    if(OPT_NODE AND TARGET vedam_grpc_module)
-        set(vedam_test_libs "")
-        foreach(lib IN LISTS OPT_LIBS)
-            if(lib STREQUAL "vedam")
-                list(APPEND vedam_test_libs vedam_shared)
-            else()
-                list(APPEND vedam_test_libs ${lib})
-            endif()
-        endforeach()
-    endif()
     add_executable(${name} ${OPT_SOURCES})
-    target_link_libraries(${name} PRIVATE GTest::gtest_main ${vedam_test_libs})
+    target_link_libraries(${name} PRIVATE GTest::gtest_main ${OPT_LIBS})
     if(VEDAM_ENABLE_WWLOCK)
         target_link_libraries(${name} PRIVATE wwlock)
     endif()
     target_compile_options(${name} PRIVATE "-include${VEDAM_CONFIG_HEADER}")
-    if(TARGET vedam_grpc_module)
-        add_dependencies(${name} vedam_grpc_module)
-    endif()
     # NODE tests bind one well-known socket, so they share one ctest resource.
     # Every test except ProfileSample requires vedam_profile_samples. That
     # fixture's cleanup is ProfileSample, so the sample run is last and the
     # suite above it still sees the .config selection.
     if(OPT_NODE)
-        if(TARGET vedam_grpc_module)
-            gtest_discover_tests(${name} PROPERTIES
-                RESOURCE_LOCK vedam_singleton
-                FIXTURES_REQUIRED vedam_profile_samples
-                ENVIRONMENT "VEDAM_GRPC_MODULE=$<TARGET_FILE:vedam_grpc_module>")
-        else()
-            gtest_discover_tests(${name} PROPERTIES
-                RESOURCE_LOCK vedam_singleton
-                FIXTURES_REQUIRED vedam_profile_samples)
-        endif()
+        gtest_discover_tests(${name} PROPERTIES
+            RESOURCE_LOCK vedam_singleton
+            FIXTURES_REQUIRED vedam_profile_samples)
     else()
         gtest_discover_tests(${name} PROPERTIES FIXTURES_REQUIRED vedam_profile_samples)
     endif()
@@ -76,12 +53,11 @@ vedam_test(vedam_config_test
     LIBS vedam
 )
 
-if(TARGET vedamd AND TARGET vedam_grpc_module)
+if(TARGET vedamd AND VEDAM_ENABLE_GRPC)
     add_test(NAME GrpcPy.Client
         COMMAND "$ENV{HOME}/.local/share/vedam-grpc-py/bin/python"
             ${CMAKE_CURRENT_SOURCE_DIR}/grpc_py/client.py
             $<TARGET_FILE:vedamd>
-            $<TARGET_FILE:vedam_grpc_module>
             ${CMAKE_BINARY_DIR}
             ${CMAKE_SOURCE_DIR}/proto)
 endif()

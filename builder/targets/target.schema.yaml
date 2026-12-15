@@ -1,0 +1,40 @@
+# Syntax of one release target file. cbuild rejects a file that misses a
+# required field, names an unknown package, or carries a key that is not here.
+# Compile flags are not fields of this file. They come from the Vedam config
+# file passed to cbuild, checked by config/config.schema.yaml.
+
+required:
+  - name
+  - triple
+  - package
+  - profile
+
+fields:
+  name:
+    type: string
+    description: Directory name under vedam/release/.
+  triple:
+    type: string
+    description: GNU triplet.
+  package:
+    type: enum
+    values: [deb, rpm, aar, tar]
+    description: Package kind written under vedam/release/<name>/.
+  profile:
+    type: enum
+    values: [A, B, C, D, E]
+    description: Must match VEDAM_NODE_PROFILE in the Vedam config file.
+  toolchain:
+    type: object
+    description: >
+      Either {kind: host, cc, cxx} or {url, path}. Omit this object when
+      ndk_path or emscripten names the toolchain.
+  sysroot:
+    type: string_or_object
+    description: A path string, or {url, path}.
+  ndk_path:
+    type: string
+    description: Optional Android NDK path. The builder does not download it.
+  emscripten:
+    type: string
+    description: Optional Emscripten SDK path.

@@ -7,6 +7,11 @@
  */
 #include "services.h"
 
+#include "core/node.h"
+#include "util/log.h"
+#include "vti/addr.h"
+#include "vti/uds.h"
+
 #include <grpcpp/grpcpp.h>
 #include <grpcpp/security/credentials.h>
 
@@ -17,6 +22,34 @@
 #include <string>
 
 enum { TARGET_MAX = 160 };
+
+/**
+ * @brief Return one configured PEM path, or NULL when it is empty.
+ *
+ * @param[in] which 0 is the certificate, 1 is the key, and 2 is the CA.
+ * @return Path, or NULL.
+ */
+static const char *tls_path(int which)
+{
+    const vedam_t *node;
+    const char *text;
+
+    node = vedam_node();
+    if (node == nullptr) {
+        return nullptr;
+    }
+    if (which == 0) {
+        text = node->init_params.tls.cert;
+    } else if (which == 1) {
+        text = node->init_params.tls.key;
+    } else {
+        text = node->init_params.tls.ca;
+    }
+    if (text == nullptr || text[0] == '\0') {
+        return nullptr;
+    }
+    return text;
+}
 
 /**
  * @brief Clear the busy flag when the call returns.
@@ -88,7 +121,7 @@ static v_status_t client_target(vti_desc_t *desc, const char *address, char *tar
                 std::snprintf(target, cap, "unix:%s", address);
             }
         } else {
-            if (vti_grpc_imp->uds_path(path, sizeof(path)) != 0) {
+            if (vti_uds_path(path, sizeof(path)) != 0) {
                 return V_STATUS_FAILURE;
             }
             {
@@ -112,26 +145,26 @@ static v_status_t client_target(vti_desc_t *desc, const char *address, char *tar
         return V_STATUS_INVALID_PARAMETER;
     }
     std::snprintf(target, cap, "%s", address);
-    ca_path = vti_grpc_imp->tls_ca;
+    ca_path = tls_path(2);
     if (ca_path == nullptr) {
-        if (vti_grpc_imp->addr_loopback(address) == 0) {
-            vti_grpc_imp->log_error("grpc dial refused without tls");
+        if (vti_addr_loopback(address) == 0) {
+            vlog_error("grpc dial refused without tls");
             return V_STATUS_CAPABILITY_DENIED;
         }
         *creds = grpc::InsecureChannelCredentials();
         return V_STATUS_SUCCESS;
     }
     if (read_pem(ca_path, &ca) == 0) {
-        vti_grpc_imp->log_error("grpc tls ca is unreadable");
+        vlog_error("grpc tls ca is unreadable");
         return V_STATUS_FAILURE;
     }
     opts.pem_root_certs = ca;
-    cert_path = vti_grpc_imp->tls_cert;
-    key_path = vti_grpc_imp->tls_key;
+    cert_path = tls_path(0);
+    key_path = tls_path(1);
     if (cert_path != nullptr || key_path != nullptr) {
         if (cert_path == nullptr || key_path == nullptr || read_pem(cert_path, &cert) == 0 ||
             read_pem(key_path, &key) == 0) {
-            vti_grpc_imp->log_error("grpc tls certificate or key is unreadable");
+            vlog_error("grpc tls certificate or key is unreadable");
             return V_STATUS_FAILURE;
         }
         opts.pem_cert_chain = cert;
@@ -180,7 +213,7 @@ extern "C" v_status_t grpc_client_connect(vti_desc_t *desc, const char *address)
     char target[TARGET_MAX];
     v_status_t st;
 
-    if (desc == nullptr || vti_grpc_imp == nullptr) {
+    if (desc == nullptr) {
         return V_STATUS_INVALID_PARAMETER;
     }
     st = client_target(desc, address, target, sizeof(target), &creds);
@@ -229,7 +262,7 @@ extern "C" v_status_t grpc_client_call(vti_desc_t *desc, vii_msg_t *msg)
     }
     box = static_cast<GrpcCtx *>(desc->ctx);
     cl = box->cl.get();
-    if (cl == nullptr || cl->channel == nullptr || vti_grpc_imp == nullptr) {
+    if (cl == nullptr || cl->channel == nullptr) {
         return V_STATUS_INVALID_PARAMETER;
     }
     if (msg->msg->attr_count > 0 &&
