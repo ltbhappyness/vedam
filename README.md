@@ -4,12 +4,15 @@ C library and the `vedamd` daemon. An application includes `vi/` and links `-lve
 
 Design: [docs](https://github.com/ltbhappyness/docs), starting at [vedam.md](https://github.com/ltbhappyness/docs/blob/master/vedam.md). Messages: [vedam-interface](https://github.com/ltbhappyness/vedam-interface).
 
+## Dependencies
+
+Install a C11 and C++17 compiler, CMake, and Python 3 with PyYAML, Jinja2, and jsonschema. Also install the shared libraries this build turns on. Their upstream names are protobuf, the C++ gRPC library, OpenSSL, libyaml, and nghttp2. A build with HTTP/3 also needs ngtcp2, nghttp3, and GnuTLS.
+
+Each distribution packages those under its own names. `.config` is the selection for this tree. Samples are in `config/examples/`.
+
 ## Build
 
-On Ubuntu 24.04, install `build-essential`, `cmake`, `ninja-build`, `pkg-config`, `protobuf-compiler`, `protobuf-compiler-grpc`, `libprotobuf-dev`, `libgrpc++-dev`, `libssl-dev`, `libyaml-dev`, `libnghttp2-dev`, `libngtcp2-dev`, `libnghttp3-dev`, `libngtcp2-crypto-gnutls-dev`, `libgnutls28-dev`, and Python 3 with `PyYAML`, `Jinja2`, and `jsonschema`.
-
 ```bash
-cd vedam
 python3 tools/codegen/generate.py --root .
 cmake -S . -B build
 cmake --build build
@@ -17,24 +20,22 @@ ctest --test-dir build --output-on-failure
 cmake --install build
 ```
 
-Configure reads `.config`. `-DVEDAM_CONFIG_FILE=<path>` uses another file for that configure and does not replace `.config`. Samples are `config/examples/`. Profile E needs `emcc` and builds `libvedam.wasm`.
+`cmake` reads `.config`. To try another selection without replacing that file, pass `-DVEDAM_CONFIG_FILE=<path>`. Profile E needs `emcc` and builds `libvedam.wasm` plus `libvedam.js`.
 
 ## Install
 
-The prefix is `install/` beside `build/`.
+Files go to `install/` beside `build/`, unless you set `CMAKE_INSTALL_PREFIX`.
 
 | Path | What it is |
 |---|---|
 | `include/vi/` | In-process API, including `init_schema.yaml` |
 | `include/vti/` | Protobuf headers for a peer |
-| `lib/libvedam.so.0` | Shared library. SONAME `libvedam.so.0` |
-| `lib/libvedam.so` | Linker name |
+| `lib/libvedam.so.0` | Shared library |
+| `lib/libvedam.so` | Name the linker uses for `-lvedam` |
 | `lib/libvedam.a` | Static archive |
 | `bin/vedamd` | Daemon |
 
-Both libraries are built with `-fPIC`. An application or another shared library can link either one. The link line is `-lvedam`. wwlock is already inside `libvedam.so`.
-
-On this Ubuntu 24.04 build the loader also needs `libssl3t64`, `libprotobuf32t64`, `libyaml-0-2`, `libnghttp2-14`, and `libgrpc++1.51t64`. When HTTP/3 is compiled in, it also needs `libngtcp2-9`, `libnghttp3-3`, and `libngtcp2-crypto-gnutls2`. A missing library is a loader error before `main`.
+Both libraries are built so another shared library can link them. wwlock is already inside `libvedam.so`. The program loader still has to find the shared libraries you compiled against. If one is missing, it says so before `main`.
 
 ```bash
 install/bin/vedamd -f
@@ -65,4 +66,4 @@ int main(void)
 
 ## Packages
 
-`builder/` builds a package for one machine. See [builder/README.md](builder/README.md).
+`builder/` packs this source for one machine. See [builder/README.md](builder/README.md).
